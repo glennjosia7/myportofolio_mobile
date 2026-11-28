@@ -13,7 +13,9 @@ import 'package:myportofolio_mobile/screens/project_list_screen.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
 import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/theme/app_tokens.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
+import 'package:myportofolio_mobile/widgets/portfolio_success_dialog.dart';
 import 'package:myportofolio_mobile/widgets/project_card.dart';
 import 'package:provider/provider.dart';
 
@@ -69,7 +71,7 @@ void _expectProjectPost(
   _ProjectPost post,
   int status, {
   String name = 'Project Alpha',
-  String description = 'Deskripsi project alpha',
+  String description = 'Project alpha description',
   String technologies = 'Flutter, Django',
   String link = 'https://example.com/alpha',
 }) {
@@ -90,20 +92,30 @@ Future<void> _completeLogin(WidgetTester tester) async {
   expect(find.byType(LoginScreen), findsOneWidget);
   await tester.enterText(find.byType(TextFormField).at(0), 'test-user');
   await tester.enterText(find.byType(TextFormField).at(1), 'test-password');
-  final submit = find.text('Masuk');
+  final submit = find.widgetWithText(ElevatedButton, 'Sign in');
   await tester.ensureVisible(submit);
   await tester.tap(submit);
   await tester.pumpAndSettle();
 }
 
 Future<void> _openDrawer(WidgetTester tester) async {
-  await tester.tap(find.byIcon(Icons.menu));
+  await tester.tap(find.byTooltip('Open navigation menu'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapHomeCard(WidgetTester tester, String label) async {
+  final card = find.descendant(
+    of: find.byType(ItemCard),
+    matching: find.text(label),
+  );
+  await tester.ensureVisible(card);
+  await tester.pumpAndSettle();
+  await tester.tap(card.hitTestable());
   await tester.pumpAndSettle();
 }
 
 Future<void> _openFormFromCard(WidgetTester tester) async {
-  await tester.tap(find.text('Tambah Proyek'));
-  await tester.pumpAndSettle();
+  await _tapHomeCard(tester, 'Add Project');
   if (find.byType(LoginScreen).evaluate().isNotEmpty) {
     await _completeLogin(tester);
   }
@@ -112,7 +124,7 @@ Future<void> _openFormFromCard(WidgetTester tester) async {
 Future<void> _enterFormValues(
   WidgetTester tester, {
   String name = 'Project Alpha',
-  String description = 'Deskripsi project alpha',
+  String description = 'Project alpha description',
   String technologies = 'Flutter, Django',
   String link = 'https://example.com/alpha',
   String image = 'https://example.com/alpha.png',
@@ -139,15 +151,6 @@ Future<void> _enterFormValues(
 }
 
 Future<void> _tapSave(WidgetTester tester) async {
-  final navigationMessage = find.ancestor(
-    of: find.text('Kamu telah menekan tombol Tambah Proyek!'),
-    matching: find.byType(SnackBar),
-  );
-  if (navigationMessage.evaluate().isNotEmpty) {
-    await tester.pump(tester.widget<SnackBar>(navigationMessage).duration);
-    await tester.pumpAndSettle();
-    expect(navigationMessage, findsNothing);
-  }
   final saveButton = find.byKey(const Key('saveButton'));
   await tester.ensureVisible(saveButton);
   await tester.pumpAndSettle();
@@ -158,20 +161,26 @@ Future<void> _tapSave(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('MyApp menampilkan AppBar MyPortfolio', (tester) async {
+  testWidgets('MyApp displays MyPortfolio brand header without DEBUG banner', (
+    tester,
+  ) async {
     await _pumpApp(tester);
 
-    expect(find.byType(MaterialApp), findsOneWidget);
+    final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.debugShowCheckedModeBanner, isFalse);
+    expect(app.locale, const Locale('en', 'US'));
     expect(find.text('MyPortfolio'), findsOneWidget);
   });
 
-  testWidgets('tiga InfoCard identitas personal tampil', (tester) async {
+  testWidgets('personal identity InfoCards display accurately', (tester) async {
     await _pumpApp(tester);
 
     expect(find.text('NPM'), findsOneWidget);
     expect(find.text('2506614712'), findsOneWidget);
-    expect(find.text('Name'), findsOneWidget);
+    expect(find.text('Name'), findsNothing);
     expect(find.text('Glenn Josia Devano'), findsOneWidget);
+    expect(find.text('Information Systems'), findsOneWidget);
+    expect(find.text('Universitas Indonesia'), findsOneWidget);
     expect(find.text('Class'), findsOneWidget);
     expect(find.text('PBP F'), findsOneWidget);
     expect(find.text('Burhan'), findsNothing);
@@ -179,66 +188,43 @@ void main() {
     expect(find.text('PBP A'), findsNothing);
   });
 
-  testWidgets('MyHomePage tetap StatelessWidget', (tester) async {
+  testWidgets('MyHomePage remains a StatelessWidget', (tester) async {
     await _pumpApp(tester);
 
     final homePage = tester.widget<MyHomePage>(find.byType(MyHomePage));
     expect(homePage, isA<StatelessWidget>());
   });
 
-  testWidgets('lima menu ItemCard tampil dengan ikon', (tester) async {
-    await _pumpApp(tester);
+  testWidgets(
+    'homepage renders asymmetric portfolio and management actions with Lucide icons',
+    (tester) async {
+      await _pumpApp(tester);
 
-    expect(find.text('Lihat Proyek'), findsOneWidget);
-    expect(find.text('Tambah Proyek'), findsOneWidget);
-    expect(find.text('Logout'), findsOneWidget);
-    expect(find.text('Tambah Sertifikasi'), findsOneWidget);
-    expect(find.text('Lihat Sertifikasi'), findsOneWidget);
-    expect(find.byIcon(Icons.folder), findsOneWidget);
-    expect(find.byIcon(Icons.add_circle), findsOneWidget);
-    expect(find.byIcon(Icons.logout), findsOneWidget);
-    expect(find.byIcon(Icons.workspace_premium), findsOneWidget);
-    expect(find.byIcon(Icons.card_membership), findsOneWidget);
-  });
-
-  testWidgets('setiap ItemCard memakai warna semantik website dari model', (
-    tester,
-  ) async {
-    await _pumpApp(tester);
-
-    final cards = tester.widgetList<ItemCard>(find.byType(ItemCard)).toList();
-    expect(cards, hasLength(5));
-
-    final colors = cards.map((card) => card.item.color).toList();
-    expect(colors.toSet(), hasLength(5));
-    expect(colors, const [
-      AppColors.accent,
-      AppColors.accentPressed,
-      AppColors.danger,
-      AppColors.accentSlate,
-      AppColors.surfaceElevated,
-    ]);
-
-    for (final card in cards) {
-      final material = tester.widget<Material>(
-        find.descendant(
-          of: find.byWidget(card),
-          matching: find.byType(Material),
-        ),
-      );
-      expect(material.color, AppColors.surface);
-      final badge = tester.widget<DecoratedBox>(
-        find.descendant(
-          of: find.byWidget(card),
-          matching: find.byType(DecoratedBox),
-        ),
-      );
-      expect((badge.decoration as BoxDecoration).color, card.item.color);
-    }
-  });
+      final cards = tester.widgetList<ItemCard>(find.byType(ItemCard)).toList();
+      expect(cards, hasLength(4));
+      expect(cards.map((c) => c.item.name).toList(), const [
+        'Projects',
+        'Certifications',
+        'Add Project',
+        'Add Certification',
+      ]);
+      expect(cards.map((c) => c.item.variant).toList(), const [
+        ItemCardVariant.featured,
+        ItemCardVariant.companion,
+        ItemCardVariant.compact,
+        ItemCardVariant.compact,
+      ]);
+      expect(find.byIcon(AppIcons.projects), findsWidgets);
+      expect(find.byIcon(AppIcons.certifications), findsWidgets);
+      expect(find.byIcon(AppIcons.addProject), findsOneWidget);
+      expect(find.byIcon(AppIcons.addCertification), findsOneWidget);
+      expect(find.byIcon(AppIcons.signIn), findsWidgets);
+      expect(find.text('Sign in'), findsOneWidget);
+    },
+  );
 
   testWidgets(
-    'tema dark Navy-Teal, AppBar, drawer aktif, dan scale 200% aman di 320px',
+    'dark Navy-Teal theme, drawer active state, and 200% scale hold at 320px',
     (tester) async {
       tester.view.physicalSize = const Size(320, 640);
       tester.view.devicePixelRatio = 1.0;
@@ -266,16 +252,28 @@ void main() {
 
       await _openDrawer(tester);
       final homeTile = tester.widget<ListTile>(
-        find.ancestor(of: find.text('Home'), matching: find.byType(ListTile)),
+        find.ancestor(
+          of: find.descendant(
+            of: find.byType(LeftDrawer),
+            matching: find.text('Home'),
+          ),
+          matching: find.byType(ListTile),
+        ),
       );
       expect(homeTile.selected, isTrue);
-      expect(find.text('Guest Mode'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(LeftDrawer),
+          matching: find.text('Guest'),
+        ),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'LoginScreen mendukung toggle password dan aman pada 320px skala 200%',
+    'LoginScreen supports password visibility toggle and 200% scale at 320px',
     (tester) async {
       tester.view.physicalSize = const Size(320, 640);
       tester.view.devicePixelRatio = 1.0;
@@ -302,7 +300,7 @@ void main() {
       );
       final loginTile = find.descendant(
         of: find.byType(LeftDrawer),
-        matching: find.text('Login'),
+        matching: find.text('Sign in'),
       );
       await tester.dragUntilVisible(
         loginTile,
@@ -325,7 +323,7 @@ void main() {
         isTrue,
       );
 
-      final showToggle = find.byTooltip('Tampilkan password');
+      final showToggle = find.byTooltip('Show password');
       await tester.ensureVisible(showToggle);
       await tester.pumpAndSettle();
       await tester.tap(showToggle.hitTestable());
@@ -335,7 +333,7 @@ void main() {
         isFalse,
       );
 
-      final hideToggle = find.byTooltip('Sembunyikan password');
+      final hideToggle = find.byTooltip('Hide password');
       await tester.tap(hideToggle.hitTestable());
       await tester.pumpAndSettle();
       expect(
@@ -346,7 +344,7 @@ void main() {
   );
 
   testWidgets(
-    'aksesibilitas CP4: touch target 48dp, grid 1 kolom di 320px 200%, dan floatingLabel error',
+    'accessibility: 48dp touch targets and state-aware floatingLabelStyle',
     (tester) async {
       tester.view.physicalSize = const Size(320, 640);
       tester.view.devicePixelRatio = 1.0;
@@ -365,11 +363,6 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-
-      final grid = tester.widget<GridView>(find.byType(GridView));
-      final delegate =
-          grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
-      expect(delegate.crossAxisCount, 1);
       expect(tester.takeException(), isNull);
 
       final theme = Theme.of(tester.element(find.byType(MyHomePage)));
@@ -389,9 +382,12 @@ void main() {
         of: find.byType(LeftDrawer),
         matching: find.byType(ListView),
       );
-      for (final title in ['Home', 'View Projects', 'View Certifications']) {
+      for (final title in ['Home', 'Projects', 'Certifications']) {
         final tile = find.ancestor(
-          of: find.text(title),
+          of: find.descendant(
+            of: find.byType(LeftDrawer),
+            matching: find.text(title),
+          ),
           matching: find.byType(ListTile),
         );
         await tester.dragUntilVisible(tile, drawerList, const Offset(0, -80));
@@ -402,7 +398,7 @@ void main() {
 
       final loginTile = find.descendant(
         of: find.byType(LeftDrawer),
-        matching: find.text('Login'),
+        matching: find.text('Sign in'),
       );
       await tester.dragUntilVisible(
         loginTile,
@@ -413,111 +409,138 @@ void main() {
       await tester.tap(loginTile.hitTestable());
       await tester.pumpAndSettle();
 
-      final masukBox = tester.renderObject<RenderBox>(
-        find.ancestor(
-          of: find.text('Masuk'),
-          matching: find.byType(ElevatedButton),
-        ),
+      final signInBox = tester.renderObject<RenderBox>(
+        find.widgetWithText(ElevatedButton, 'Sign in'),
       );
-      expect(masukBox.size.height, greaterThanOrEqualTo(48));
+      expect(signInBox.size.height, greaterThanOrEqualTo(48));
     },
   );
 
-  testWidgets('Lihat Proyek menampilkan SnackBar dan daftar publik', (
-    tester,
-  ) async {
+  testWidgets('Projects card opens public ProjectListScreen', (tester) async {
     await _pumpApp(tester);
 
-    await tester.tap(find.text('Lihat Proyek'));
-    await tester.pump();
-
-    expect(
-      find.text('Kamu telah menekan tombol Lihat Proyek!'),
-      findsOneWidget,
-    );
-    await tester.pumpAndSettle();
+    await _tapHomeCard(tester, 'Projects');
     expect(find.byType(ProjectListScreen), findsOneWidget);
-    expect(find.text('Belum ada proyek.'), findsOneWidget);
+    expect(find.text('No projects yet'), findsOneWidget);
   });
 
-  testWidgets('Tambah Proyek meminta login sebelum membuka form', (
-    tester,
-  ) async {
+  testWidgets('Add Project prompts login before opening form', (tester) async {
     await _pumpApp(tester);
 
-    await tester.tap(find.text('Tambah Proyek'));
-    await tester.pumpAndSettle();
+    await _tapHomeCard(tester, 'Add Project');
     expect(find.byType(ProjectFormPage), findsNothing);
     await _completeLogin(tester);
 
-    expect(
-      find.text('Kamu telah menekan tombol Tambah Proyek!'),
-      findsOneWidget,
-    );
-
-    await tester.pumpAndSettle();
     expect(find.byType(ProjectFormPage), findsOneWidget);
   });
 
-  testWidgets('tap Logout menampilkan SnackBar', (tester) async {
+  testWidgets('Sign out when guest displays English SnackBar', (tester) async {
     await _pumpApp(tester);
 
-    await tester.tap(find.text('Logout'));
+    final homeContext = tester.element(find.byType(MyHomePage));
+    await signOut(homeContext);
     await tester.pump();
 
-    expect(find.text('Anda belum masuk.'), findsOneWidget);
+    expect(find.text('You are not signed in.'), findsOneWidget);
   });
 
-  testWidgets('drawer menampilkan navigasi dan opsi login', (tester) async {
+  testWidgets('drawer displays English navigation groups and sign-in action', (
+    tester,
+  ) async {
     await _pumpApp(tester);
     await _openDrawer(tester);
 
     expect(find.byType(LeftDrawer), findsOneWidget);
-    expect(find.text('My Portfolio'), findsOneWidget);
     expect(
-      find.text('Explore personal projects and experiences!'),
+      find.descendant(
+        of: find.byType(LeftDrawer),
+        matching: find.text('MyPortfolio'),
+      ),
       findsOneWidget,
     );
-    expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Add Project'), findsOneWidget);
-    expect(find.text('Add Certification'), findsOneWidget);
-    expect(find.text('View Certifications'), findsOneWidget);
-    expect(find.text('View Projects'), findsOneWidget);
-    expect(find.text('Login'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(LeftDrawer),
+        matching: find.text('Portfolio'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(LeftDrawer),
+        matching: find.text('Manage'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(LeftDrawer),
+        matching: find.text('Account'),
+      ),
+      findsOneWidget,
+    );
+    for (final label in [
+      'Home',
+      'Projects',
+      'Certifications',
+      'Add Project',
+      'Add Certification',
+      'Sign in',
+    ]) {
+      expect(
+        find.descendant(
+          of: find.byType(LeftDrawer),
+          matching: find.text(label),
+        ),
+        findsOneWidget,
+      );
+    }
   });
 
-  testWidgets('drawer Add Project membuka ProjectFormPage', (tester) async {
+  testWidgets('drawer Add Project opens ProjectFormPage', (tester) async {
     await _pumpApp(tester);
     await _openDrawer(tester);
 
-    await tester.tap(find.text('Add Project'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LeftDrawer),
+        matching: find.text('Add Project'),
+      ),
+    );
     await tester.pumpAndSettle();
     if (find.byType(LoginScreen).evaluate().isNotEmpty) {
       await _completeLogin(tester);
     }
 
     expect(find.byType(ProjectFormPage), findsOneWidget);
-    expect(find.text('Add Project Form'), findsOneWidget);
+    expect(find.text('Add Project'), findsOneWidget);
   });
 
-  testWidgets('drawer Home dari form kembali ke MyHomePage', (tester) async {
+  testWidgets('drawer Home from form returns to MyHomePage', (tester) async {
     await _pumpApp(tester);
     await _openDrawer(tester);
-    await tester.tap(find.text('Add Project'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LeftDrawer),
+        matching: find.text('Add Project'),
+      ),
+    );
     await tester.pumpAndSettle();
     if (find.byType(LoginScreen).evaluate().isNotEmpty) {
       await _completeLogin(tester);
     }
 
     await _openDrawer(tester);
-    await tester.tap(find.text('Home'));
+    await tester.tap(
+      find.descendant(of: find.byType(LeftDrawer), matching: find.text('Home')),
+    );
     await tester.pumpAndSettle();
 
     expect(find.byType(MyHomePage), findsOneWidget);
     expect(find.text('Glenn Josia Devano'), findsOneWidget);
   });
 
-  testWidgets('back dari form kembali ke halaman utama', (tester) async {
+  testWidgets('back from form returns to home', (tester) async {
     await _pumpApp(tester);
     await _openFormFromCard(tester);
 
@@ -527,7 +550,7 @@ void main() {
     expect(find.byType(MyHomePage), findsOneWidget);
   });
 
-  testWidgets('kartu Sertifikasi membuka form dan Back kembali ke Home', (
+  testWidgets('Add Certification card opens form and Back returns to Home', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 640);
@@ -536,23 +559,19 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await _pumpApp(tester);
-    final card = find.text('Tambah Sertifikasi');
-    await tester.ensureVisible(card);
-    await tester.pumpAndSettle();
-    await tester.tap(card.hitTestable());
-    await tester.pumpAndSettle();
+    await _tapHomeCard(tester, 'Add Certification');
     if (find.byType(LoginScreen).evaluate().isNotEmpty) {
       await _completeLogin(tester);
     }
 
     expect(find.byType(CertificationFormPage), findsOneWidget);
     expect(find.byType(TextFormField), findsNWidgets(4));
-    expect(find.text('Nama Sertifikasi'), findsOneWidget);
-    expect(find.text('Lembaga Penerbit'), findsOneWidget);
-    expect(find.text('ID Kredensial'), findsOneWidget);
-    expect(find.text('URL Kredensial'), findsOneWidget);
-    expect(find.text('Tanggal Terbit'), findsOneWidget);
-    expect(find.text('Tanggal Kedaluwarsa (opsional)'), findsOneWidget);
+    expect(find.text('Certification Name'), findsOneWidget);
+    expect(find.text('Issuing Organization'), findsOneWidget);
+    expect(find.text('Credential ID'), findsOneWidget);
+    expect(find.text('Credential URL'), findsOneWidget);
+    expect(find.text('Issue Date'), findsOneWidget);
+    expect(find.text('Expiration Date (optional)'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.binding.handlePopRoute();
@@ -560,12 +579,17 @@ void main() {
     expect(find.byType(MyHomePage), findsOneWidget);
   });
 
-  testWidgets('Add Certification dari drawer dapat kembali lewat Home', (
+  testWidgets('drawer Add Certification returns cleanly to Home', (
     tester,
   ) async {
     await _pumpApp(tester);
     await _openDrawer(tester);
-    await tester.tap(find.text('Add Certification'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LeftDrawer),
+        matching: find.text('Add Certification'),
+      ),
+    );
     await tester.pumpAndSettle();
     if (find.byType(LoginScreen).evaluate().isNotEmpty) {
       await _completeLogin(tester);
@@ -574,7 +598,9 @@ void main() {
     expect(find.byType(CertificationFormPage), findsOneWidget);
     await _openDrawer(tester);
     expect(find.byType(LeftDrawer), findsOneWidget);
-    await tester.tap(find.text('Home'));
+    await tester.tap(
+      find.descendant(of: find.byType(LeftDrawer), matching: find.text('Home')),
+    );
     await tester.pumpAndSettle();
 
     expect(find.byType(MyHomePage, skipOffstage: false), findsOneWidget);
@@ -586,18 +612,30 @@ void main() {
     expect(navigator.canPop(), isFalse);
   });
 
-  testWidgets('perpindahan antarform tidak menumpuk halaman', (tester) async {
+  testWidgets('switching between forms via drawer does not stack routes', (
+    tester,
+  ) async {
     await _pumpApp(tester);
     await _openFormFromCard(tester);
 
     await _openDrawer(tester);
-    await tester.tap(find.text('Add Certification'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LeftDrawer),
+        matching: find.text('Add Certification'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(CertificationFormPage), findsOneWidget);
     expect(find.byType(ProjectFormPage, skipOffstage: false), findsNothing);
 
     await _openDrawer(tester);
-    await tester.tap(find.text('Add Project'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LeftDrawer),
+        matching: find.text('Add Project'),
+      ),
+    );
     await tester.pumpAndSettle();
     if (find.byType(LoginScreen).evaluate().isNotEmpty) {
       await _completeLogin(tester);
@@ -613,32 +651,30 @@ void main() {
     expect(find.byType(MyHomePage), findsOneWidget);
   });
 
-  testWidgets('memilih form Sertifikasi yang aktif mempertahankan isian', (
+  testWidgets('selecting active Certification form preserves entered input', (
     tester,
   ) async {
     await _pumpApp(tester);
-    final card = find.text('Tambah Sertifikasi');
-    await tester.ensureVisible(card);
-    await tester.pumpAndSettle();
-    await tester.tap(card.hitTestable());
-    await tester.pumpAndSettle();
+    await _tapHomeCard(tester, 'Add Certification');
     if (find.byType(LoginScreen).evaluate().isNotEmpty) {
       await _completeLogin(tester);
     }
-    await tester.enterText(find.byType(TextFormField).first, 'Sertifikasi A');
+    await tester.enterText(find.byType(TextFormField).first, 'Certification A');
 
     await _openDrawer(tester);
-    await tester.tap(find.text('Add Certification'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LeftDrawer),
+        matching: find.text('Add Certification'),
+      ),
+    );
     await tester.pumpAndSettle();
-    if (find.byType(LoginScreen).evaluate().isNotEmpty) {
-      await _completeLogin(tester);
-    }
 
     expect(find.byType(CertificationFormPage), findsOneWidget);
-    expect(find.text('Sertifikasi A'), findsOneWidget);
+    expect(find.text('Certification A'), findsOneWidget);
   });
 
-  testWidgets('lima field serializer proyek tampil', (tester) async {
+  testWidgets('five project serializer fields appear', (tester) async {
     await _pumpApp(tester);
     await _openFormFromCard(tester);
 
@@ -650,19 +686,20 @@ void main() {
     expect(find.byKey(const Key('saveButton')), findsOneWidget);
   });
 
-  testWidgets('form kosong ditolak dan tidak membuka dialog', (tester) async {
+  testWidgets('empty project form is rejected without POST', (tester) async {
     final posts = await _pumpApp(tester);
     await _openFormFromCard(tester);
 
     await _tapSave(tester);
 
-    expect(find.text('Nama proyek tidak boleh kosong!'), findsOneWidget);
-    expect(find.text('Deskripsi proyek tidak boleh kosong!'), findsOneWidget);
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Project Title is required.'), findsOneWidget);
+    expect(find.text('Description is required.'), findsOneWidget);
+    expect(find.text('Tech Stack is required.'), findsOneWidget);
+    expect(find.byType(PortfolioSuccessDialog), findsNothing);
     expect(posts, isEmpty);
   });
 
-  testWidgets('input whitespace-only ditolak', (tester) async {
+  testWidgets('whitespace-only project input is rejected', (tester) async {
     final posts = await _pumpApp(tester);
     await _openFormFromCard(tester);
 
@@ -670,29 +707,25 @@ void main() {
     await tester.enterText(find.byKey(const Key('descriptionField')), '   ');
     await _tapSave(tester);
 
-    expect(find.text('Nama proyek tidak boleh kosong!'), findsOneWidget);
-    expect(find.text('Deskripsi proyek tidak boleh kosong!'), findsOneWidget);
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Project Title is required.'), findsOneWidget);
+    expect(find.text('Description is required.'), findsOneWidget);
+    expect(find.byType(PortfolioSuccessDialog), findsNothing);
     expect(posts, isEmpty);
   });
 
-  testWidgets('URL gambar invalid ditolak sebelum POST', (tester) async {
+  testWidgets('invalid image URL is rejected before POST', (tester) async {
     final posts = await _pumpApp(tester);
     await _openFormFromCard(tester);
     await _enterFormValues(tester, image: 'javascript:alert(1)');
     await _tapSave(tester);
-    expect(
-      find.text('Masukkan URL HTTP atau HTTPS yang valid.'),
-      findsOneWidget,
-    );
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Enter a valid HTTP or HTTPS URL.'), findsOneWidget);
+    expect(find.byType(PortfolioSuccessDialog), findsNothing);
     expect(posts, isEmpty);
   });
 
-  testWidgets('membatalkan login menahan navigasi terproteksi', (tester) async {
+  testWidgets('cancelling login blocks protected navigation', (tester) async {
     await _pumpApp(tester);
-    await tester.tap(find.text('Tambah Proyek'));
-    await tester.pumpAndSettle();
+    await _tapHomeCard(tester, 'Add Project');
     expect(find.byType(LoginScreen), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -701,7 +734,7 @@ void main() {
   });
 
   for (final status in [401, 403]) {
-    testWidgets('POST $status mempertahankan isian tanpa dialog sukses', (
+    testWidgets('POST $status preserves input without success dialog', (
       tester,
     ) async {
       final posts = await _pumpApp(tester, createStatus: status);
@@ -709,13 +742,13 @@ void main() {
       await _enterFormValues(tester);
       await _tapSave(tester);
       _expectProjectPost(posts.single, status);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(PortfolioSuccessDialog), findsNothing);
       expect(find.text('Project Alpha'), findsOneWidget);
       expect(
         find.text(
           status == 401
-              ? 'Sesi tidak valid. Silakan masuk lagi.'
-              : 'Akun ini tidak memiliki izin untuk tindakan tersebut.',
+              ? 'Your session has expired. Please sign in again.'
+              : 'You do not have permission to perform this action.',
         ),
         findsOneWidget,
       );
@@ -726,7 +759,7 @@ void main() {
     });
   }
 
-  testWidgets('Logout memanggil endpoint dan mengubah menu drawer', (
+  testWidgets('Sign out calls logout endpoint and updates drawer menu', (
     tester,
   ) async {
     await _pumpApp(tester);
@@ -735,7 +768,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(LeftDrawer),
-        matching: find.text('Logout'),
+        matching: find.text('Sign out'),
       ),
     );
     await tester.pumpAndSettle();
@@ -743,65 +776,68 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(LeftDrawer),
-        matching: find.text('Login'),
+        matching: find.text('Sign in'),
       ),
       findsOneWidget,
     );
   });
 
-  testWidgets('form valid menampilkan lima nilai di dialog', (tester) async {
+  testWidgets('valid project form displays five server values in dialog', (
+    tester,
+  ) async {
     final posts = await _pumpApp(tester, returnedTitle: 'Project Alpha API');
     await _openFormFromCard(tester);
     await _enterFormValues(tester);
     await _tapSave(tester);
 
     _expectProjectPost(posts.single, 201);
-    expect(find.text('Proyek berhasil ditambahkan!'), findsOneWidget);
-    expect(find.text('Nama Proyek: Project Alpha API'), findsOneWidget);
-    expect(find.text('Deskripsi: Deskripsi project alpha'), findsOneWidget);
-    expect(
-      find.text('URL Gambar: https://example.com/alpha.png'),
-      findsOneWidget,
-    );
-    expect(find.text('Teknologi: Flutter, Django'), findsOneWidget);
-    expect(find.text('Tautan: https://example.com/alpha'), findsOneWidget);
+    expect(find.byType(PortfolioSuccessDialog), findsOneWidget);
+    expect(find.text('Project added'), findsOneWidget);
+    expect(find.text('Project Alpha API'), findsOneWidget);
+    expect(find.text('Project alpha description'), findsOneWidget);
+    expect(find.text('https://example.com/alpha.png'), findsOneWidget);
+    expect(find.text('Flutter'), findsOneWidget);
+    expect(find.text('Django'), findsOneWidget);
+    expect(find.text('https://example.com/alpha'), findsOneWidget);
   });
 
-  testWidgets('OK menutup dialog dan mereset seluruh form', (tester) async {
+  testWidgets('Close dismisses dialog and resets all form fields', (
+    tester,
+  ) async {
     final posts = await _pumpApp(tester);
     await _openFormFromCard(tester);
     await _enterFormValues(tester);
     await _tapSave(tester);
     _expectProjectPost(posts.single, 201);
 
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(PortfolioSuccessDialog), findsNothing);
     expect(find.text('Project Alpha'), findsNothing);
-    expect(find.text('Deskripsi project alpha'), findsNothing);
+    expect(find.text('Project alpha description'), findsNothing);
     expect(find.text('Flutter, Django'), findsNothing);
     expect(find.text('https://example.com/alpha'), findsNothing);
   });
 
-  testWidgets('submit setelah reset tidak memakai data lama', (tester) async {
+  testWidgets('submit after reset does not reuse stale values', (tester) async {
     final posts = await _pumpApp(tester);
     await _openFormFromCard(tester);
     await _enterFormValues(tester);
     await _tapSave(tester);
     _expectProjectPost(posts.single, 201);
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
 
     await _tapSave(tester);
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(find.text('Nama proyek tidak boleh kosong!'), findsOneWidget);
+    expect(find.byType(PortfolioSuccessDialog), findsNothing);
+    expect(find.text('Project Title is required.'), findsOneWidget);
     expect(posts, hasLength(1));
 
     await _enterFormValues(
       tester,
       name: 'Project Beta',
-      description: 'Deskripsi beta',
+      description: 'Beta description',
       technologies: 'Flutter',
       link: 'https://example.com/beta',
     );
@@ -812,39 +848,43 @@ void main() {
       posts.last,
       201,
       name: 'Project Beta',
-      description: 'Deskripsi beta',
+      description: 'Beta description',
       technologies: 'Flutter',
       link: 'https://example.com/beta',
     );
-    expect(find.text('Nama Proyek: Project Beta'), findsOneWidget);
-    expect(find.text('Deskripsi: Deskripsi beta'), findsOneWidget);
+    expect(find.text('Project Beta'), findsOneWidget);
+    expect(find.text('Beta description'), findsOneWidget);
     expect(find.text('Project Alpha'), findsNothing);
   });
 
   for (final size in const [
     Size(320, 640),
+    Size(360, 800),
     Size(390, 844),
+    Size(430, 932),
     Size(768, 1024),
     Size(1280, 800),
+    Size(1440, 900),
   ]) {
-    testWidgets('home dan Save dapat dipakai pada ${size.width.toInt()} px', (
-      tester,
-    ) async {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets(
+      'home and project Save remain usable at ${size.width.toInt()}x${size.height.toInt()}',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      final posts = await _pumpApp(tester);
-      expect(find.text('Glenn Josia Devano'), findsOneWidget);
-      expect(tester.takeException(), isNull);
+        final posts = await _pumpApp(tester);
+        expect(find.text('Glenn Josia Devano'), findsOneWidget);
+        expect(tester.takeException(), isNull);
 
-      await _openFormFromCard(tester);
-      expect(find.byType(ProjectFormPage), findsOneWidget);
-      await _tapSave(tester);
-      expect(find.text('Nama proyek tidak boleh kosong!'), findsOneWidget);
-      expect(posts, isEmpty);
-      expect(tester.takeException(), isNull);
-    });
+        await _openFormFromCard(tester);
+        expect(find.byType(ProjectFormPage), findsOneWidget);
+        await _tapSave(tester);
+        expect(find.text('Project Title is required.'), findsOneWidget);
+        expect(posts, isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 }

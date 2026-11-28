@@ -4,7 +4,10 @@ import 'package:myportofolio_mobile/screens/certification_detail_screen.dart';
 import 'package:myportofolio_mobile/screens/certification_form.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
 import 'package:myportofolio_mobile/theme/app_tokens.dart';
+import 'package:myportofolio_mobile/utils/formatters.dart';
 import 'package:myportofolio_mobile/widgets/auth_guard.dart';
+import 'package:myportofolio_mobile/widgets/floating_nav_dock.dart';
+import 'package:myportofolio_mobile/widgets/glass_surface.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
 import 'package:myportofolio_mobile/widgets/state_views.dart';
 import 'package:provider/provider.dart';
@@ -75,180 +78,277 @@ class _CertificationListScreenState extends State<CertificationListScreen> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final hPad = AppLayout.horizontalPadding(MediaQuery.sizeOf(context).width);
+    final bottomPadding =
+        AppSpacing.dockClearance + MediaQuery.paddingOf(context).bottom;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Daftar Sertifikasi'),
-        actions: [
-          IconButton(
-            tooltip: 'Muat ulang',
-            icon: const Icon(Icons.refresh),
-            onPressed: _refresh,
-          ),
-          IconButton(
-            tooltip: 'Tambah Sertifikasi',
-            icon: const Icon(Icons.add),
-            onPressed: _openCreateForm,
-          ),
-        ],
-      ),
+      extendBody: true,
       drawer: const LeftDrawer(),
-      body: FutureBuilder<List<Certification>>(
-        future: _certifications,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done &&
-              !snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            final error = snapshot.error;
-            return ErrorStateView(
-              message: error is ApiException
-                  ? error.message
-                  : 'Daftar sertifikasi tidak dapat dimuat.',
-              onRetry: _refresh,
-            );
-          }
-          final certifications = snapshot.data!;
-          return RefreshIndicator(
-            onRefresh: _refresh,
-            child: ListView.builder(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(AppSpacing.base),
-              itemCount: certifications.isEmpty ? 2 : certifications.length + 1,
-              itemBuilder: (context, index) => Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: AppLayout.maxHomeWidth,
+      bottomNavigationBar: const FloatingNavDock(
+        current: NavTab.certifications,
+      ),
+      body: AtmosphericCanvas(
+        child: SafeArea(
+          bottom: false,
+          child: FutureBuilder<List<Certification>>(
+            future: _certifications,
+            builder: (context, snapshot) {
+              final loading =
+                  snapshot.connectionState != ConnectionState.done &&
+                  !snapshot.hasData;
+              final certifications = snapshot.hasData ? snapshot.data! : null;
+
+              return RefreshIndicator(
+                onRefresh: _refresh,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                    hPad,
+                    AppSpacing.md,
+                    hPad,
+                    bottomPadding,
                   ),
-                  child: index == 0
-                      ? _buildHeader(textTheme, certifications.length)
-                      : certifications.isEmpty
-                      ? const EmptyStateView(
-                          icon: Icons.workspace_premium_outlined,
-                          title: 'Belum ada sertifikasi.',
-                          subtitle: 'Tarik ke bawah atau tekan Muat ulang untuk memeriksa data terbaru.',
-                        )
-                      : _buildCertificationCard(
-                          textTheme,
-                          certifications[index - 1],
+                  children: [
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: AppLayout.maxHomeWidth,
                         ),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final textScale =
+                                MediaQuery.textScalerOf(context).scale(14) / 14;
+                            final twoCol =
+                                constraints.maxWidth >= 660 &&
+                                textScale <= 1.35 &&
+                                (certifications?.length ?? 0) > 1;
+
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _buildTopBar(context),
+                                const SizedBox(height: AppSpacing.lg),
+                                _buildHeader(textTheme, certifications?.length),
+                                const SizedBox(height: AppSpacing.lg),
+                                if (loading)
+                                  const ListLoadingView(
+                                    label: 'Loading certifications...',
+                                  )
+                                else if (snapshot.hasError)
+                                  ErrorStateView(
+                                    title: 'Unable to load certifications',
+                                    message: snapshot.error is ApiException
+                                        ? (snapshot.error as ApiException)
+                                              .message
+                                        : 'Could not load certifications. Please try again.',
+                                    onRetry: _refresh,
+                                  )
+                                else if (certifications == null ||
+                                    certifications.isEmpty)
+                                  EmptyStateView(
+                                    icon: AppIcons.certifications,
+                                    title: 'No certifications yet',
+                                    subtitle: 'Add a certification or pull down to refresh.',
+                                    action: FilledButton.icon(
+                                      onPressed: _openCreateForm,
+                                      icon: const Icon(
+                                        AppIcons.addCertification,
+                                        size: 17,
+                                      ),
+                                      label: const Text('Add Certification'),
+                                    ),
+                                  )
+                                else if (twoCol)
+                                  _buildGrid(textTheme, certifications)
+                                else
+                                  Center(
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: AppLayout.maxDetailWidth,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        spacing: AppSpacing.md,
+                                        children: [
+                                          for (final item in certifications)
+                                            _buildCertificationCard(
+                                              textTheme,
+                                              item,
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ),
-          );
-        },
+              );
+            },
+          ),
+        ),
       ),
     );
   }
 
-  Widget _buildHeader(TextTheme textTheme, int count) => Align(
-    alignment: Alignment.centerLeft,
-    child: Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.base),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('CREDENTIALS & LICENSES', style: textTheme.labelSmall),
-          const SizedBox(height: AppSpacing.xs),
-          Text.rich(
-            TextSpan(
-              text: 'Sertifikasi',
-              style: textTheme.headlineMedium,
-              children: const [
-                TextSpan(
-                  text: '.',
-                  style: TextStyle(color: AppColors.accent),
-                ),
-              ],
-            ),
+  Widget _buildTopBar(BuildContext context) {
+    return Row(
+      children: [
+        Builder(
+          builder: (scaffoldContext) => GlassIconButton(
+            icon: AppIcons.menu,
+            tooltip: 'Open navigation menu',
+            onPressed: () => Scaffold.of(scaffoldContext).openDrawer(),
           ),
-          if (count > 0) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text('$count sertifikasi tersedia', style: textTheme.bodySmall),
-          ],
-        ],
-      ),
-    ),
-  );
+        ),
+        const Spacer(),
+        GlassIconButton(
+          icon: AppIcons.refresh,
+          tooltip: 'Refresh',
+          onPressed: _refresh,
+        ),
+        const SizedBox(width: AppSpacing.xs),
+        GlassIconButton(
+          icon: AppIcons.add,
+          tooltip: 'Add Certification',
+          accent: true,
+          onPressed: _openCreateForm,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHeader(TextTheme textTheme, int? count) {
+    final subtitle = count == null || count == 0
+        ? 'Credentials and achievements'
+        : count == 1
+        ? '1 certification'
+        : '$count certifications';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text('Certifications', style: textTheme.headlineLarge),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          subtitle,
+          style: textTheme.bodyMedium?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildGrid(TextTheme textTheme, List<Certification> certifications) {
+    final rows = <Widget>[];
+    for (var i = 0; i < certifications.length; i += 2) {
+      final hasSecond = i + 1 < certifications.length;
+      rows.add(
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _buildCertificationCard(textTheme, certifications[i]),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: hasSecond
+                    ? _buildCertificationCard(textTheme, certifications[i + 1])
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Column(spacing: AppSpacing.md, children: rows);
+  }
 
   Widget _buildCertificationCard(
     TextTheme textTheme,
     Certification certification,
   ) {
+    final issued = formatDisplayDate(certification.issueDate);
     final validity = certification.expirationDate == null
-        ? 'Terbit: ${certification.issueDate}'
-        : 'Terbit: ${certification.issueDate} | Berakhir: ${certification.expirationDate}';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => _openDetail(certification),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
+        ? 'Issued $issued, no expiration'
+        : 'Issued $issued, expires ${formatDisplayDate(certification.expirationDate!)}';
+    return FocusRingCard(
+      onTap: () => _openDetail(certification),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 2),
+              child: Icon(
+                AppIcons.certifications,
+                color: AppColors.accent,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(certification.name, style: textTheme.titleMedium),
+                  const SizedBox(height: 2),
+                  Text(
+                    certification.issuingOrganization,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppColors.accent,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: AppSpacing.xs,
                     children: [
-                      Text(
-                        certification.issuingOrganization.toUpperCase(),
-                        style: textTheme.labelSmall,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                      const Padding(
+                        padding: EdgeInsets.only(top: 2),
+                        child: Icon(
+                          AppIcons.issueDate,
+                          size: 14,
+                          color: AppColors.muted,
+                        ),
                       ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(certification.name, style: textTheme.titleMedium),
-                      const SizedBox(height: AppSpacing.sm),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: AppSpacing.xs,
-                        children: [
-                          const Padding(
-                            padding: EdgeInsets.only(top: 2),
-                            child: Icon(
-                              Icons.calendar_today_outlined,
-                              size: 14,
-                              color: AppColors.muted,
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(validity, style: textTheme.bodySmall),
-                          ),
-                        ],
-                      ),
-                      if (certification.expirationDate == null) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                            vertical: AppSpacing.xs,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceElevated,
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                            border: Border.all(color: AppColors.line),
-                          ),
-                          child: Text(
-                            'Tanpa kedaluwarsa',
-                            style: textTheme.labelSmall,
+                      Expanded(
+                        child: Text(
+                          validity,
+                          style: textTheme.bodySmall?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
-                      ],
+                      ),
                     ],
                   ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                const Icon(
-                  Icons.chevron_right,
-                  color: AppColors.muted,
-                  size: 20,
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+            const SizedBox(width: AppSpacing.sm),
+            const Padding(
+              padding: EdgeInsets.only(top: 2),
+              child: Icon(
+                AppIcons.chevronRight,
+                color: AppColors.muted,
+                size: 18,
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -12,10 +12,22 @@ import 'package:myportofolio_mobile/screens/certification_list_screen.dart';
 import 'package:myportofolio_mobile/screens/login_screen.dart';
 import 'package:myportofolio_mobile/screens/menu.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/widgets/left_drawer.dart';
+import 'package:myportofolio_mobile/widgets/project_card.dart';
+
+Future<void> _tapHomeCard(WidgetTester tester, String label) async {
+  final card = find.descendant(
+    of: find.byType(ItemCard),
+    matching: find.text(label),
+  );
+  await tester.ensureVisible(card);
+  await tester.pumpAndSettle();
+  await tester.tap(card.hitTestable());
+}
 
 void main() {
   testWidgets(
-    'GET publik sekali, loading, retry, empty refresh, dan detail sertifikasi',
+    'public GET once, loading, retry, empty refresh, and certification details',
     (tester) async {
       final initialResponse = Completer<http.Response>();
       final requests =
@@ -64,23 +76,24 @@ void main() {
       addTearDown(api.close);
 
       await tester.pumpWidget(MyApp(apiClient: api));
-      final card = find.text('Lihat Sertifikasi');
-      await tester.ensureVisible(card);
-      await tester.tap(card);
+      await tester.pumpAndSettle();
+      await _tapHomeCard(tester, 'Certifications');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.byType(CertificationListScreen), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Loading certifications...'), findsOneWidget);
       expect(requests, hasLength(1));
 
       initialResponse.complete(http.Response('{}', 503));
       await tester.pumpAndSettle();
-      expect(find.text('Coba lagi'), findsOneWidget);
+      expect(find.text('Unable to load certifications'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
 
-      await tester.tap(find.text('Coba lagi'));
+      await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
-      expect(find.text('Belum ada sertifikasi.'), findsOneWidget);
+      expect(find.text('No certifications yet'), findsOneWidget);
       expect(requests, hasLength(2));
 
       await tester.drag(find.byType(ListView), const Offset(0, 400));
@@ -92,14 +105,11 @@ void main() {
       await tester.tap(find.text('Cloud Architect'));
       await tester.pumpAndSettle();
       expect(find.byType(CertificationDetailScreen), findsOneWidget);
-      expect(find.text('Lembaga Penerbit: Cloud Org'), findsOneWidget);
-      expect(find.text('ID Kredensial: CERT-101'), findsOneWidget);
-      expect(find.text('Tanggal Terbit: 2026-01-15'), findsOneWidget);
-      expect(find.text('Tanggal Kedaluwarsa: 2029-01-15'), findsOneWidget);
-      expect(
-        find.text('URL Kredensial: https://example.com/verify/CERT-101'),
-        findsOneWidget,
-      );
+      expect(find.text('Cloud Org'), findsWidgets);
+      expect(find.text('CERT-101'), findsOneWidget);
+      expect(find.text('15 Jan 2026'), findsOneWidget);
+      expect(find.text('15 Jan 2029'), findsOneWidget);
+      expect(find.text('https://example.com/verify/CERT-101'), findsOneWidget);
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
@@ -107,10 +117,7 @@ void main() {
 
       await tester.tap(find.text('Lifetime Security'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Tanggal Kedaluwarsa: Tidak kedaluwarsa'),
-        findsOneWidget,
-      );
+      expect(find.text('No expiration'), findsWidgets);
 
       for (final request in requests) {
         expect(request.method, 'GET');
@@ -121,7 +128,7 @@ void main() {
   );
 
   testWidgets(
-    'drawer View Certifications membuka daftar dan tidak memuat ulang saat sudah aktif',
+    'drawer Certifications opens list and avoids redundant reload when active',
     (tester) async {
       final requests = <String>[];
       final api = ApiClient(
@@ -135,79 +142,85 @@ void main() {
       await tester.pumpWidget(MyApp(apiClient: api));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(Icons.menu));
+      await tester.tap(find.byTooltip('Open navigation menu'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('View Certifications'));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(CertificationListScreen), findsOneWidget);
-      expect(requests, ['GET /api/v1/certifications/']);
-
-      await tester.tap(find.byIcon(Icons.menu));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('View Certifications'));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(CertificationListScreen), findsOneWidget);
-      expect(requests, ['GET /api/v1/certifications/']);
-    },
-  );
-
-  testWidgets(
-    'daftar dan detail sertifikasi dengan teks/URL panjang aman pada 320x640',
-    (tester) async {
-      tester.view.physicalSize = const Size(320, 640);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      const longName =
-          'Sertifikasi Keamanan Sistem Terdistribusi dan Infrastruktur Cloud Enterprise';
-      const longUrl =
-          'https://verify.example.com/certificates/organization/department/2026/very-long-credential-identifier-001';
-      final api = ApiClient(
-        client: MockClient(
-          (_) async => http.Response(
-            jsonEncode([
-              {
-                'id': 11,
-                'name': longName,
-                'issuing_organization': 'Lembaga Sertifikasi Nasional',
-                'issue_date': '2026-10-01',
-                'expiration_date': null,
-                'credential_id': 'LONG-CRED-2026-001',
-                'credential_url': longUrl,
-              },
-            ]),
-            200,
-          ),
+      await tester.tap(
+        find.descendant(
+          of: find.byType(LeftDrawer),
+          matching: find.text('Certifications'),
         ),
       );
-      addTearDown(api.close);
-
-      await tester.pumpWidget(MyApp(apiClient: api));
-      await tester.pumpAndSettle();
-
-      final card = find.text('Lihat Sertifikasi');
-      await tester.ensureVisible(card);
-      await tester.pumpAndSettle();
-      await tester.tap(card.hitTestable());
       await tester.pumpAndSettle();
 
       expect(find.byType(CertificationListScreen), findsOneWidget);
-      expect(tester.takeException(), isNull);
+      expect(requests, ['GET /api/v1/certifications/']);
 
-      await tester.tap(find.text(longName));
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(LeftDrawer),
+          matching: find.text('Certifications'),
+        ),
+      );
       await tester.pumpAndSettle();
 
-      expect(find.byType(CertificationDetailScreen), findsOneWidget);
-      expect(find.text('URL Kredensial: $longUrl'), findsOneWidget);
-      expect(tester.takeException(), isNull);
+      expect(find.byType(CertificationListScreen), findsOneWidget);
+      expect(requests, ['GET /api/v1/certifications/']);
     },
   );
 
+  testWidgets('certification list and detail with long text/URL hold at 320x640', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const longName =
+        'Distributed Systems Security and Enterprise Cloud Architecture Specialist';
+    const longUrl =
+        'https://verify.example.com/certificates/organization/department/2026/very-long-credential-identifier-001';
+    final api = ApiClient(
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode([
+            {
+              'id': 11,
+              'name': longName,
+              'issuing_organization': 'National Certification Institute',
+              'issue_date': '2026-10-01',
+              'expiration_date': null,
+              'credential_id': 'LONG-CRED-2026-001',
+              'credential_url': longUrl,
+            },
+          ]),
+          200,
+        ),
+      ),
+    );
+    addTearDown(api.close);
+
+    await tester.pumpWidget(MyApp(apiClient: api));
+    await tester.pumpAndSettle();
+
+    await _tapHomeCard(tester, 'Certifications');
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CertificationListScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text(longName));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CertificationDetailScreen), findsOneWidget);
+    expect(find.text(longUrl), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
-    'pull-to-refresh gagal lalu Coba lagi pulih tanpa GET berulang saat rebuild',
+    'pull-to-refresh failure then Retry recovers without duplicate GET on rebuild',
     (tester) async {
       final requests = <String>[];
       final api = ApiClient(
@@ -221,7 +234,7 @@ void main() {
               {
                 'id': 20,
                 'name': 'Recovered Cert',
-                'issuing_organization': 'Lembaga Sertifikasi Teknologi Informasi Sangat Panjang Sekali Untuk Uji Truncation',
+                'issuing_organization': 'International Information Technology Certification Authority Extended Name',
                 'issue_date': '2026-11-20',
                 'expiration_date': '2028-11-20',
                 'credential_id': 'REC-20',
@@ -244,46 +257,42 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final card = find.text('Lihat Sertifikasi');
-      await tester.ensureVisible(card);
-      await tester.tap(card.hitTestable());
+      await _tapHomeCard(tester, 'Certifications');
       await tester.pumpAndSettle();
 
       expect(requests, hasLength(1));
       expect(find.text('Recovered Cert'), findsOneWidget);
       expect(
-        find.text('Terbit: 2026-11-20 | Berakhir: 2028-11-20'),
+        find.text('Issued 20 Nov 2026, expires 20 Nov 2028'),
         findsOneWidget,
       );
 
-      // Rebuild host tree while CertificationListScreen is active: zero extra GET.
       rebuildHost();
       await tester.pumpAndSettle();
       expect(requests, hasLength(1));
 
-      // Trigger failed pull-to-refresh (request #2 -> 503), then recover (#3 -> 200).
       await tester.drag(find.byType(ListView), const Offset(0, 400));
       await tester.pumpAndSettle();
       expect(requests, hasLength(2));
-      expect(find.text('Coba lagi'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
 
-      await tester.tap(find.text('Coba lagi'));
+      await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
       expect(requests, hasLength(3));
       expect(find.text('Recovered Cert'), findsOneWidget);
       expect(
-        find.text('Terbit: 2026-11-20 | Berakhir: 2028-11-20'),
+        find.text('Issued 20 Nov 2026, expires 20 Nov 2028'),
         findsOneWidget,
       );
 
-      await tester.tap(find.byTooltip('Muat ulang'));
+      await tester.tap(find.byTooltip('Refresh'));
       await tester.pumpAndSettle();
       expect(requests, hasLength(4));
     },
   );
 
   testWidgets(
-    'LeftDrawer tap cepat dan pindah ke View Certifications dari form menjaga stack tetap rapi',
+    'LeftDrawer rapid taps and switching to Certifications from form keep stack clean',
     (tester) async {
       final api = ApiClient(
         client: MockClient((request) async {
@@ -298,33 +307,37 @@ void main() {
       await tester.pumpWidget(MyApp(apiClient: api));
       await tester.pumpAndSettle();
 
-      // Open drawer on Home and double-tap Home mid-animation: must never pop Home.
-      await tester.tap(find.byIcon(Icons.menu));
+      await tester.tap(find.byTooltip('Open navigation menu'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Home'));
+      final drawerHome = find.descendant(
+        of: find.byType(LeftDrawer),
+        matching: find.text('Home'),
+      );
+      await tester.tap(drawerHome);
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.tap(find.text('Home'));
+      await tester.tap(drawerHome);
       await tester.pumpAndSettle();
       expect(find.byType(MyHomePage), findsOneWidget);
 
-      // Navigate Home -> CertList -> + -> Login -> CertForm(fromList: true).
-      final listCard = find.text('Lihat Sertifikasi');
-      await tester.ensureVisible(listCard);
-      await tester.tap(listCard.hitTestable());
+      await _tapHomeCard(tester, 'Certifications');
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Tambah Sertifikasi'));
+      await tester.tap(find.byTooltip('Add Certification'));
       await tester.pumpAndSettle();
       expect(find.byType(LoginScreen), findsOneWidget);
       await tester.enterText(find.byType(TextFormField).at(0), 'qa-user');
       await tester.enterText(find.byType(TextFormField).at(1), 'qa-pass');
-      await tester.tap(find.text('Masuk'));
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
       await tester.pumpAndSettle();
       expect(find.byType(CertificationFormPage), findsOneWidget);
 
-      // From CertForm(fromList: true), drawer View Certifications unwinds stale list.
-      await tester.tap(find.byIcon(Icons.menu));
+      await tester.tap(find.byTooltip('Open navigation menu'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('View Certifications'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(LeftDrawer),
+          matching: find.text('Certifications'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(CertificationListScreen), findsOneWidget);
 

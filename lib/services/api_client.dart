@@ -14,9 +14,9 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
-  ApiClient({http.Client? client, String baseUrl = apiBaseUrl})
+  ApiClient({http.Client? client, String? baseUrl})
     : _client = client ?? http.Client(),
-      _baseUrl = Uri.parse(baseUrl);
+      _baseUrl = Uri.parse(baseUrl ?? apiBaseUrl);
 
   final http.Client _client;
   final Uri _baseUrl;
@@ -45,16 +45,19 @@ class ApiClient {
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 15));
     } on TimeoutException {
-      throw const ApiException('Server terlalu lama merespons. Coba lagi.');
+      throw const ApiException(
+        'The server took too long to respond. Please try again.',
+      );
     } on http.ClientException {
-      throw const ApiException('Tidak dapat terhubung ke server.');
+      throw const ApiException('Could not connect to the server.');
     }
     if (response.statusCode != expectedCode) {
       final message = switch (response.statusCode) {
-        400 => 'Data ditolak oleh server. Periksa isian Anda.',
-        401 => 'Sesi tidak valid. Silakan masuk lagi.',
-        403 => 'Akun ini tidak memiliki izin untuk tindakan tersebut.',
-        _ => 'Permintaan gagal (${response.statusCode}). Coba lagi.',
+        400 =>
+          'The server rejected the submitted data. Please review your input.',
+        401 => 'Your session has expired. Please sign in again.',
+        403 => 'You do not have permission to perform this action.',
+        _ => 'Request failed (${response.statusCode}). Please try again.',
       };
       throw ApiException(message, statusCode: response.statusCode);
     }
@@ -65,9 +68,11 @@ class ApiClient {
     try {
       return parse(jsonDecode(utf8.decode(response.bodyBytes)));
     } on FormatException {
-      throw const ApiException('Format respons server tidak valid.');
+      throw const ApiException('The server returned an unreadable response.');
     } on TypeError {
-      throw const ApiException('Struktur respons server tidak valid.');
+      throw const ApiException(
+        'The server returned an unexpected data structure.',
+      );
     }
   }
 
@@ -137,7 +142,7 @@ class ApiClient {
     } on ApiException catch (error) {
       if (error.statusCode == 400) {
         throw const ApiException(
-          'Username atau password salah.',
+          'Invalid username or password.',
           statusCode: 400,
         );
       }
