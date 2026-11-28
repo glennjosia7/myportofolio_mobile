@@ -1,14 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/models/project.dart';
+import 'package:myportofolio_mobile/screens/project_list_screen.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
 import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/theme/app_tokens.dart';
+import 'package:myportofolio_mobile/utils/formatters.dart';
 import 'package:myportofolio_mobile/widgets/auth_guard.dart';
+import 'package:myportofolio_mobile/widgets/glass_surface.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
+import 'package:myportofolio_mobile/widgets/portfolio_success_dialog.dart';
 import 'package:provider/provider.dart';
 
 class ProjectFormPage extends StatefulWidget {
-  const ProjectFormPage({super.key});
+  const ProjectFormPage({super.key, this.fromList = false});
+
+  final bool fromList;
 
   @override
   State<ProjectFormPage> createState() => _ProjectFormPageState();
@@ -22,6 +28,7 @@ class _ProjectFormPageState extends State<ProjectFormPage> {
   final _url = TextEditingController();
   final _imageUrl = TextEditingController();
   bool _submitting = false;
+  bool _createdAny = false;
 
   @override
   void dispose() {
@@ -34,13 +41,15 @@ class _ProjectFormPageState extends State<ProjectFormPage> {
   String? _validateUrl(String? value, int limit) {
     final text = value?.trim() ?? '';
     if (text.isEmpty) return null;
-    if (text.runes.length > limit) return 'Tautan maksimal $limit karakter.';
+    if (text.runes.length > limit) {
+      return 'URL must be at most $limit characters.';
+    }
     final uri = Uri.tryParse(text);
     if (uri == null ||
         uri.host.isEmpty ||
         !['http', 'https'].contains(uri.scheme) ||
         RegExp(r'[\s\\]|%(?![0-9a-fA-F]{2})').hasMatch(text)) {
-      return 'Masukkan URL HTTP atau HTTPS yang valid.';
+      return 'Enter a valid HTTP or HTTPS URL.';
     }
     return null;
   }
@@ -68,6 +77,7 @@ class _ProjectFormPageState extends State<ProjectFormPage> {
 
   Future<void> _saveForm() async {
     if (_submitting || !_formKey.currentState!.validate()) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     final auth = context.read<AuthState>();
     final api = context.read<ApiClient>();
     final draft = Project(
@@ -85,42 +95,48 @@ class _ProjectFormPageState extends State<ProjectFormPage> {
       if (token == null) return;
       final project = await api.createProject(draft, token: token);
       if (!mounted) return;
+      _createdAny = true;
       _formKey.currentState!.reset();
       for (final field in [_title, _description, _stack, _url, _imageUrl]) {
         field.clear();
       }
-      await showDialog<void>(
+      setState(() => _submitting = false);
+
+      final metadata = <SuccessMetadataRow>[
+        if (project.projectUrl.isNotEmpty)
+          SuccessMetadataRow(
+            label: 'Project URL',
+            value: project.projectUrl,
+            accentValue: true,
+          ),
+        if (project.projectImageUrl.isNotEmpty)
+          SuccessMetadataRow(
+            label: 'Image URL',
+            value: project.projectImageUrl,
+          ),
+      ];
+
+      final openList = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Row(
-            spacing: AppSpacing.sm,
-            children: [
-              Icon(Icons.check_circle_outline, color: AppColors.success),
-              Expanded(child: Text('Proyek berhasil ditambahkan!')),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: AppSpacing.xs,
-              children: [
-                Text('Nama Proyek: ${project.title}'),
-                Text('Deskripsi: ${project.description}'),
-                Text('Teknologi: ${project.techStack}'),
-                Text('Tautan: ${project.projectUrl}'),
-                Text('URL Gambar: ${project.projectImageUrl}'),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('OK'),
-            ),
-          ],
+        builder: (_) => PortfolioSuccessDialog(
+          heading: 'Project added',
+          subtitle: 'Your portfolio has been updated.',
+          itemTitle: project.title,
+          itemSubtitle: project.description,
+          tags: parseTechTags(project.techStack),
+          metadata: metadata,
+          primaryActionLabel: 'View Projects',
         ),
       );
+      if (openList == true && mounted) {
+        if (widget.fromList) {
+          Navigator.pop(context, true);
+        } else {
+          await Navigator.of(context).pushReplacement<void, void>(
+            MaterialPageRoute(builder: (_) => const ProjectListScreen()),
+          );
+        }
+      }
     } on ApiException catch (error) {
       if (error.statusCode == 401 && token != null) auth.invalidate(token);
       if (mounted) {
@@ -129,15 +145,15 @@ class _ProjectFormPageState extends State<ProjectFormPage> {
           ..showSnackBar(SnackBar(content: Text(error.message)));
       }
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted && _submitting) setState(() => _submitting = false);
     }
   }
 
   String? _required(String? value, String label, {int? limit}) {
     final text = value?.trim() ?? '';
-    if (text.isEmpty) return '$label tidak boleh kosong!';
+    if (text.isEmpty) return '$label is required.';
     if (limit != null && text.runes.length > limit) {
-      return '$label maksimal $limit karakter.';
+      return '$label must be at most $limit characters.';
     }
     return null;
   }
@@ -145,101 +161,163 @@ class _ProjectFormPageState extends State<ProjectFormPage> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final hPad = AppLayout.horizontalPadding(MediaQuery.sizeOf(context).width);
+    final canPop = Navigator.canPop(context);
+
     return PopScope(
-      canPop: !_submitting,
+      canPop: !_submitting && !_createdAny,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_submitting) {
+          Navigator.pop(context, _createdAny);
+        }
+      },
       child: Scaffold(
-        appBar: AppBar(title: const Text('Add Project Form')),
         drawer: _submitting ? null : const LeftDrawer(),
         drawerEnableOpenDragGesture: !_submitting,
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.base,
-              AppSpacing.base,
-              AppSpacing.base,
-              AppSpacing.formBottomInset,
-            ),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: AppLayout.maxFormWidth,
-                ),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    spacing: AppSpacing.base,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+        body: AtmosphericCanvas(
+          child: SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    hPad,
+                    AppSpacing.md,
+                    hPad,
+                    AppSpacing.sm,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppLayout.maxFormWidth,
+                      ),
+                      child: Row(
                         children: [
-                          Text('KARYA BARU', style: textTheme.labelSmall),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text.rich(
-                            TextSpan(
-                              text: 'Tambah Proyek',
-                              style: textTheme.headlineMedium,
-                              children: const [
-                                TextSpan(
-                                  text: '.',
-                                  style: TextStyle(color: AppColors.accent),
-                                ),
-                              ],
+                          if (canPop) ...[
+                            GlassIconButton(
+                              icon: AppIcons.back,
+                              tooltip: 'Back',
+                              onPressed: _submitting
+                                  ? null
+                                  : () => Navigator.of(context).maybePop(),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                          ],
+                          Expanded(
+                            child: Semantics(
+                              header: true,
+                              child: Text(
+                                'Add Project',
+                                style: textTheme.titleLarge,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Builder(
+                            builder: (scaffoldContext) => GlassIconButton(
+                              icon: AppIcons.menu,
+                              tooltip: 'Open navigation menu',
+                              onPressed: _submitting
+                                  ? null
+                                  : () =>
+                                        Scaffold.of(scaffoldContext)
+                                            .openDrawer(),
                             ),
                           ),
                         ],
                       ),
-                      Text('INFORMASI PROYEK', style: textTheme.labelSmall),
-                      _field(
-                        id: 'projectNameField',
-                        label: 'Nama Proyek',
-                        controller: _title,
-                        validator: (value) =>
-                            _required(value, 'Nama proyek', limit: 255),
-                      ),
-                      _field(
-                        id: 'descriptionField',
-                        label: 'Deskripsi Proyek',
-                        controller: _description,
-                        maxLines: 5,
-                        validator: (value) =>
-                            _required(value, 'Deskripsi proyek'),
-                      ),
-                      _field(
-                        id: 'technologiesField',
-                        label: 'Teknologi yang Digunakan',
-                        controller: _stack,
-                        validator: (value) =>
-                            _required(value, 'Teknologi', limit: 255),
-                      ),
-                      const Divider(),
-                      Text(
-                        'TAUTAN & MEDIA (OPSIONAL)',
-                        style: textTheme.labelSmall,
-                      ),
-                      _field(
-                        id: 'projectLinkField',
-                        label: 'URL Proyek (opsional)',
-                        controller: _url,
-                        keyboardType: TextInputType.url,
-                        validator: (value) => _validateUrl(value, 200),
-                      ),
-                      _field(
-                        id: 'projectImageField',
-                        label: 'URL Gambar (opsional)',
-                        controller: _imageUrl,
-                        keyboardType: TextInputType.url,
-                        validator: (value) => _validateUrl(value, 500),
-                      ),
-                      FilledButton(
-                        key: const Key('saveButton'),
-                        onPressed: _submitting ? null : _saveForm,
-                        child: Text(_submitting ? 'Memproses…' : 'Save'),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(
+                      hPad,
+                      AppSpacing.sm,
+                      hPad,
+                      AppSpacing.formBottomInset,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: AppLayout.maxFormWidth,
+                        ),
+                        child: Form(
+                          key: _formKey,
+                          child: Column(
+                            spacing: AppSpacing.base,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                'Add a project to your portfolio.',
+                                style: textTheme.bodyMedium,
+                              ),
+                              Text(
+                                'Details',
+                                style: textTheme.titleSmall?.copyWith(
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                              _field(
+                                id: 'projectNameField',
+                                label: 'Project Title',
+                                controller: _title,
+                                validator: (value) => _required(
+                                  value,
+                                  'Project Title',
+                                  limit: 255,
+                                ),
+                              ),
+                              _field(
+                                id: 'descriptionField',
+                                label: 'Description',
+                                controller: _description,
+                                maxLines: 5,
+                                validator: (value) =>
+                                    _required(value, 'Description'),
+                              ),
+                              _field(
+                                id: 'technologiesField',
+                                label: 'Tech Stack',
+                                controller: _stack,
+                                validator: (value) =>
+                                    _required(value, 'Tech Stack', limit: 255),
+                              ),
+                              const Divider(),
+                              Text(
+                                'Links',
+                                style: textTheme.titleSmall?.copyWith(
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                              _field(
+                                id: 'projectLinkField',
+                                label: 'Project URL (optional)',
+                                controller: _url,
+                                keyboardType: TextInputType.url,
+                                validator: (value) => _validateUrl(value, 200),
+                              ),
+                              _field(
+                                id: 'projectImageField',
+                                label: 'Image URL (optional)',
+                                controller: _imageUrl,
+                                keyboardType: TextInputType.url,
+                                validator: (value) => _validateUrl(value, 500),
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              FilledButton(
+                                key: const Key('saveButton'),
+                                onPressed: _submitting ? null : _saveForm,
+                                child: Text(_submitting ? 'Saving...' : 'Save'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

@@ -4,8 +4,11 @@ import 'package:myportofolio_mobile/screens/certification_list_screen.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
 import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/theme/app_tokens.dart';
+import 'package:myportofolio_mobile/utils/formatters.dart';
 import 'package:myportofolio_mobile/widgets/auth_guard.dart';
+import 'package:myportofolio_mobile/widgets/glass_surface.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
+import 'package:myportofolio_mobile/widgets/portfolio_success_dialog.dart';
 import 'package:provider/provider.dart';
 
 class CertificationFormPage extends StatefulWidget {
@@ -100,43 +103,42 @@ class _CertificationFormPageState extends State<CertificationFormPage> {
         controller.clear();
       }
       form.reset();
+      setState(() => _submitting = false);
 
-      final expirationLabel = created.expirationDate ?? 'Tidak diisi';
+      final expirationLabel = created.expirationDate == null
+          ? 'No expiration'
+          : formatDisplayDate(created.expirationDate!);
       final openList = await showDialog<bool>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Row(
-            spacing: AppSpacing.sm,
-            children: [
-              Icon(Icons.check_circle_outline, color: AppColors.success),
-              Expanded(child: Text('Sertifikasi berhasil ditambahkan!')),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 8,
-              children: [
-                Text('Nama Sertifikasi: ${created.name}'),
-                Text('Lembaga Penerbit: ${created.issuingOrganization}'),
-                Text('ID Kredensial: ${created.credentialId}'),
-                Text('URL Kredensial: ${created.credentialUrl}'),
-                Text('Tanggal Terbit: ${created.issueDate}'),
-                Text('Tanggal Kedaluwarsa: $expirationLabel'),
-              ],
+        builder: (_) => PortfolioSuccessDialog(
+          heading: 'Certification added',
+          subtitle: 'Your portfolio has been updated.',
+          itemTitle: created.name,
+          itemSubtitle: created.issuingOrganization,
+          accentItemSubtitle: true,
+          metadata: [
+            SuccessMetadataRow(
+              label: 'Credential ID',
+              value: created.credentialId,
+              tabularNumbers: true,
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Tutup'),
+            SuccessMetadataRow(
+              label: 'Issue Date',
+              value: formatDisplayDate(created.issueDate),
+              tabularNumbers: true,
             ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Lihat Daftar'),
+            SuccessMetadataRow(
+              label: 'Expiration Date',
+              value: expirationLabel,
+              tabularNumbers: true,
+            ),
+            SuccessMetadataRow(
+              label: 'Credential URL',
+              value: created.credentialUrl,
+              accentValue: true,
             ),
           ],
+          primaryActionLabel: 'View Certifications',
         ),
       );
       if (openList == true && mounted) {
@@ -164,7 +166,7 @@ class _CertificationFormPageState extends State<CertificationFormPage> {
           ..showSnackBar(SnackBar(content: Text(error.message)));
       }
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted && _submitting) setState(() => _submitting = false);
     }
   }
 
@@ -182,9 +184,9 @@ class _CertificationFormPageState extends State<CertificationFormPage> {
       textInputAction: isUrl ? TextInputAction.done : TextInputAction.next,
       validator: (value) {
         final text = value?.trim() ?? '';
-        if (text.isEmpty) return '$label wajib diisi.';
+        if (text.isEmpty) return '$label is required.';
         if (text.runes.length > maxLength) {
-          return '$label maksimal $maxLength karakter.';
+          return '$label must be at most $maxLength characters.';
         }
         if (isUrl) {
           final uri = Uri.tryParse(text);
@@ -192,7 +194,7 @@ class _CertificationFormPageState extends State<CertificationFormPage> {
               (uri.scheme != 'http' && uri.scheme != 'https') ||
               uri.host.isEmpty ||
               _invalidUrlCharacters.hasMatch(text)) {
-            return 'Masukkan URL HTTP atau HTTPS yang valid.';
+            return 'Enter a valid HTTP or HTTPS URL.';
           }
         }
         return null;
@@ -203,67 +205,32 @@ class _CertificationFormPageState extends State<CertificationFormPage> {
   Widget _dateField({
     required GlobalKey<FormFieldState<DateTime>> key,
     required String label,
+    required IconData icon,
     required FormFieldValidator<DateTime> validator,
     bool optional = false,
   }) {
-    final textTheme = Theme.of(context).textTheme;
     return FormField<DateTime>(
       key: key,
       validator: validator,
-      builder: (field) {
-        final date = field.value;
-        return Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: _submitting ? null : () => _pickDate(field, label),
-                style: OutlinedButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  alignment: Alignment.centerLeft,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
-                  side: BorderSide.none,
-                ),
-                child: InputDecorator(
-                  decoration: InputDecoration(
-                    enabled: !_submitting,
-                    labelText: label,
-                    floatingLabelBehavior: FloatingLabelBehavior.always,
-                    suffixIcon: Icon(
-                      Icons.calendar_today_outlined,
-                      color: _submitting ? AppColors.muted : AppColors.accent,
-                    ),
-                    errorText: field.errorText,
-                    errorMaxLines: 4,
-                  ),
-                  child: Text(
-                    date == null
-                        ? 'Pilih tanggal'
-                        : MaterialLocalizations.of(context)
-                              .formatShortDate(date),
-                    style: textTheme.bodyLarge?.copyWith(
-                      color: date == null ? AppColors.muted : AppColors.ink,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            if (optional && date != null)
-              IconButton(
-                tooltip: 'Hapus tanggal kedaluwarsa',
-                icon: const Icon(Icons.clear, color: AppColors.muted),
-                onPressed: _submitting ? null : () => field.didChange(null),
-              ),
-          ],
-        );
-      },
+      builder: (field) => _DateFieldControl(
+        label: label,
+        icon: icon,
+        date: field.value,
+        errorText: field.errorText,
+        enabled: !_submitting,
+        optional: optional,
+        onPick: () => _pickDate(field, label),
+        onClear: () => field.didChange(null),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final hPad = AppLayout.horizontalPadding(MediaQuery.sizeOf(context).width);
+    final canPop = Navigator.canPop(context);
+
     return PopScope(
       canPop: !_submitting && !_createdAny,
       onPopInvokedWithResult: (didPop, _) {
@@ -272,106 +239,249 @@ class _CertificationFormPageState extends State<CertificationFormPage> {
         }
       },
       child: Scaffold(
-        appBar: AppBar(title: const Text('Tambah Sertifikasi')),
         drawer: _submitting ? null : const LeftDrawer(),
         drawerEnableOpenDragGesture: !_submitting,
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.base,
-              AppSpacing.base,
-              AppSpacing.base,
-              AppSpacing.formBottomInset,
-            ),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: AppLayout.maxFormWidth,
-                ),
-                child: Form(
-                  key: _formKey,
-                  autovalidateMode: AutovalidateMode.onUserInteractionIfError,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: AppSpacing.base,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+        body: AtmosphericCanvas(
+          child: SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    hPad,
+                    AppSpacing.md,
+                    hPad,
+                    AppSpacing.sm,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppLayout.maxFormWidth,
+                      ),
+                      child: Row(
                         children: [
-                          Text(
-                            'CREDENTIALS & LICENSES',
-                            style: textTheme.labelSmall,
+                          if (canPop) ...[
+                            GlassIconButton(
+                              icon: AppIcons.back,
+                              tooltip: 'Back',
+                              onPressed: _submitting
+                                  ? null
+                                  : () => Navigator.of(context).maybePop(),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                          ],
+                          Expanded(
+                            child: Semantics(
+                              header: true,
+                              child: Text(
+                                'Add Certification',
+                                style: textTheme.titleLarge,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                           ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text.rich(
-                            TextSpan(
-                              text: 'Tambah Sertifikasi',
-                              style: textTheme.headlineMedium,
-                              children: const [
-                                TextSpan(
-                                  text: '.',
-                                  style: TextStyle(color: AppColors.accent),
-                                ),
-                              ],
+                          const SizedBox(width: AppSpacing.sm),
+                          Builder(
+                            builder: (scaffoldContext) => GlassIconButton(
+                              icon: AppIcons.menu,
+                              tooltip: 'Open navigation menu',
+                              onPressed: _submitting
+                                  ? null
+                                  : () =>
+                                        Scaffold.of(scaffoldContext)
+                                            .openDrawer(),
                             ),
                           ),
                         ],
                       ),
-                      Text(
-                        'INFORMASI SERTIFIKASI',
-                        style: textTheme.labelSmall,
-                      ),
-                      _textField(
-                        label: 'Nama Sertifikasi',
-                        controller: _nameController,
-                      ),
-                      _textField(
-                        label: 'Lembaga Penerbit',
-                        controller: _organizationController,
-                      ),
-                      Text('REFERENSI KREDENSIAL', style: textTheme.labelSmall),
-                      _textField(
-                        label: 'ID Kredensial',
-                        controller: _credentialIdController,
-                      ),
-                      _textField(
-                        label: 'URL Kredensial',
-                        controller: _credentialUrlController,
-                        isUrl: true,
-                      ),
-                      Text('MASA BERLAKU', style: textTheme.labelSmall),
-                      _dateField(
-                        key: _issueDateKey,
-                        label: 'Tanggal Terbit',
-                        validator: (date) =>
-                            date == null ? 'Tanggal Terbit wajib diisi.' : null,
-                      ),
-                      _dateField(
-                        key: _expirationDateKey,
-                        label: 'Tanggal Kedaluwarsa (opsional)',
-                        optional: true,
-                        validator: (date) {
-                          final issuedOn = _issueDateKey.currentState?.value;
-                          if (date != null &&
-                              issuedOn != null &&
-                              date.isBefore(issuedOn)) {
-                            return 'Tanggal kedaluwarsa tidak boleh sebelum tanggal terbit.';
-                          }
-                          return null;
-                        },
-                      ),
-                      FilledButton(
-                        onPressed: _submitting ? null : _saveForm,
-                        child: Text(_submitting ? 'Menyimpan…' : 'Simpan'),
-                      ),
-                    ],
+                    ),
                   ),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(
+                      hPad,
+                      AppSpacing.sm,
+                      hPad,
+                      AppSpacing.formBottomInset,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: AppLayout.maxFormWidth,
+                        ),
+                        child: Form(
+                          key: _formKey,
+                          autovalidateMode:
+                              AutovalidateMode.onUserInteractionIfError,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: AppSpacing.base,
+                            children: [
+                              Text(
+                                'Add a credential to your portfolio.',
+                                style: textTheme.bodyMedium,
+                              ),
+                              Text(
+                                'Details',
+                                style: textTheme.titleSmall?.copyWith(
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                              _textField(
+                                label: 'Certification Name',
+                                controller: _nameController,
+                              ),
+                              _textField(
+                                label: 'Issuing Organization',
+                                controller: _organizationController,
+                              ),
+                              const Divider(),
+                              Text(
+                                'Verification',
+                                style: textTheme.titleSmall?.copyWith(
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                              _textField(
+                                label: 'Credential ID',
+                                controller: _credentialIdController,
+                              ),
+                              _textField(
+                                label: 'Credential URL',
+                                controller: _credentialUrlController,
+                                isUrl: true,
+                              ),
+                              const Divider(),
+                              Text(
+                                'Dates',
+                                style: textTheme.titleSmall?.copyWith(
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                              _dateField(
+                                key: _issueDateKey,
+                                label: 'Issue Date',
+                                icon: AppIcons.issueDate,
+                                validator: (date) => date == null
+                                    ? 'Issue Date is required.'
+                                    : null,
+                              ),
+                              _dateField(
+                                key: _expirationDateKey,
+                                label: 'Expiration Date (optional)',
+                                icon: AppIcons.expirationDate,
+                                optional: true,
+                                validator: (date) {
+                                  final issuedOn =
+                                      _issueDateKey.currentState?.value;
+                                  if (date != null &&
+                                      issuedOn != null &&
+                                      date.isBefore(issuedOn)) {
+                                    return 'Expiration Date cannot be earlier than Issue Date.';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              FilledButton(
+                                onPressed: _submitting ? null : _saveForm,
+                                child: Text(_submitting ? 'Saving...' : 'Save'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DateFieldControl extends StatefulWidget {
+  const _DateFieldControl({
+    required this.label,
+    required this.icon,
+    required this.date,
+    required this.errorText,
+    required this.enabled,
+    required this.optional,
+    required this.onPick,
+    required this.onClear,
+  });
+
+  final String label;
+  final IconData icon;
+  final DateTime? date;
+  final String? errorText;
+  final bool enabled;
+  final bool optional;
+  final VoidCallback onPick;
+  final VoidCallback onClear;
+
+  @override
+  State<_DateFieldControl> createState() => _DateFieldControlState();
+}
+
+class _DateFieldControlState extends State<_DateFieldControl> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton(
+            onPressed: widget.enabled ? widget.onPick : null,
+            onFocusChange: (value) => setState(() => _focused = value),
+            style: OutlinedButton.styleFrom(
+              padding: EdgeInsets.zero,
+              alignment: Alignment.centerLeft,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              side: BorderSide.none,
+            ),
+            child: InputDecorator(
+              isFocused: _focused,
+              decoration: InputDecoration(
+                enabled: widget.enabled,
+                labelText: widget.label,
+                floatingLabelBehavior: FloatingLabelBehavior.always,
+                suffixIcon: Icon(
+                  widget.icon,
+                  size: 19,
+                  color: widget.enabled ? AppColors.accent : AppColors.muted,
+                ),
+                errorText: widget.errorText,
+                errorMaxLines: 4,
+              ),
+              child: Text(
+                widget.date == null
+                    ? 'Select date'
+                    : MaterialLocalizations.of(context)
+                          .formatShortDate(widget.date!),
+                style: textTheme.bodyLarge?.copyWith(
+                  color: widget.date == null ? AppColors.muted : AppColors.ink,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ),
           ),
         ),
-      ),
+        if (widget.optional && widget.date != null)
+          IconButton(
+            tooltip: 'Clear expiration date',
+            icon: const Icon(AppIcons.clear, color: AppColors.muted),
+            onPressed: widget.enabled ? widget.onClear : null,
+          ),
+      ],
     );
   }
 }

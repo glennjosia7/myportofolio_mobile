@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
 import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/theme/app_tokens.dart';
+import 'package:myportofolio_mobile/widgets/glass_surface.dart';
 import 'package:provider/provider.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -41,115 +42,144 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final hPad = AppLayout.horizontalPadding(MediaQuery.sizeOf(context).width);
     return PopScope(
       canPop: !_submitting,
       child: Scaffold(
-        appBar: AppBar(title: const Text('Login')),
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.base,
-              AppSpacing.xl,
-              AppSpacing.base,
-              AppSpacing.formBottomInset,
-            ),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: AppLayout.maxLoginWidth,
-                ),
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.xl),
-                    child: Form(
-                      key: _form,
-                      child: Column(
-                        spacing: AppSpacing.base,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+        body: AtmosphericCanvas(
+          child: SafeArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                hPad,
+                AppSpacing.md,
+                hPad,
+                AppSpacing.formBottomInset,
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppLayout.maxLoginWidth,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
                         children: [
-                          Column(
-                            spacing: AppSpacing.xs,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'AKSES PORTOFOLIO',
-                                style: textTheme.labelSmall,
-                              ),
-                              Text.rich(
-                                TextSpan(
-                                  text: 'Login',
-                                  style: textTheme.headlineMedium,
-                                  children: const [
-                                    TextSpan(
-                                      text: '.',
-                                      style: TextStyle(color: AppColors.accent),
-                                    ),
-                                  ],
+                          GlassIconButton(
+                            icon: AppIcons.back,
+                            tooltip: 'Back',
+                            onPressed: _submitting
+                                ? null
+                                : () => Navigator.of(context).maybePop(),
+                          ),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    'MyPortfolio',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.titleLarge,
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                'Masuk untuk menambahkan proyek atau sertifikasi ke backend Django.',
-                                style: textTheme.bodyMedium,
-                              ),
-                            ],
-                          ),
-                          TextFormField(
-                            enabled: !_submitting,
-                            decoration: const InputDecoration(
-                              labelText: 'Username',
-                              // Deep navy fill creates depth inside the elevated slate card.
-                              fillColor: AppColors.paper,
-                            ),
-                            textInputAction: TextInputAction.next,
-                            onChanged: (value) => _username = value,
-                            validator: (value) => (value ?? '').trim().isEmpty
-                                ? 'Username wajib diisi.'
-                                : null,
-                          ),
-                          TextFormField(
-                            enabled: !_submitting,
-                            obscureText: _obscurePassword,
-                            decoration: InputDecoration(
-                              labelText: 'Password',
-                              fillColor: AppColors.paper,
-                              suffixIcon: IconButton(
-                                tooltip: _obscurePassword
-                                    ? 'Tampilkan password'
-                                    : 'Sembunyikan password',
-                                icon: Icon(
-                                  _obscurePassword
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                  color: AppColors.muted,
+                                Text(
+                                  '.',
+                                  style: textTheme.titleLarge?.copyWith(
+                                    color: AppColors.accent,
+                                  ),
                                 ),
-                                onPressed: _submitting
-                                    ? null
-                                    : () => setState(
-                                        () => _obscurePassword =
-                                            !_obscurePassword,
-                                      ),
-                              ),
+                              ],
                             ),
-                            onChanged: (value) => _password = value,
-                            validator: (value) => (value ?? '').isEmpty
-                                ? 'Password wajib diisi.'
-                                : null,
-                            onFieldSubmitted: (_) => _submit(),
-                          ),
-                          ElevatedButton(
-                            onPressed: _submitting ? null : _submit,
-                            child: _submitting
-                                ? const SizedBox.square(
-                                    dimension: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Text('Masuk'),
                           ),
                         ],
                       ),
-                    ),
+                      const SizedBox(height: AppSpacing.xxl),
+                      Semantics(
+                        header: true,
+                        child: Text('Sign in', style: textTheme.headlineLarge),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Sign in to manage projects and certifications.',
+                        style: textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.xl),
+                      Form(
+                        key: _form,
+                        child: Column(
+                          spacing: AppSpacing.base,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            TextFormField(
+                              enabled: !_submitting,
+                              decoration: const InputDecoration(
+                                labelText: 'Username',
+                                prefixIcon: Icon(
+                                  AppIcons.profile,
+                                  size: 18,
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                              textInputAction: TextInputAction.next,
+                              onChanged: (value) => _username = value,
+                              validator: (value) => (value ?? '').trim().isEmpty
+                                  ? 'Username is required.'
+                                  : null,
+                            ),
+                            TextFormField(
+                              enabled: !_submitting,
+                              obscureText: _obscurePassword,
+                              decoration: InputDecoration(
+                                labelText: 'Password',
+                                prefixIcon: const Icon(
+                                  AppIcons.lock,
+                                  size: 18,
+                                  color: AppColors.muted,
+                                ),
+                                suffixIcon: IconButton(
+                                  tooltip: _obscurePassword
+                                      ? 'Show password'
+                                      : 'Hide password',
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? AppIcons.eye
+                                        : AppIcons.eyeOff,
+                                    size: 19,
+                                    color: AppColors.muted,
+                                  ),
+                                  onPressed: _submitting
+                                      ? null
+                                      : () => setState(
+                                          () => _obscurePassword =
+                                              !_obscurePassword,
+                                        ),
+                                ),
+                              ),
+                              onChanged: (value) => _password = value,
+                              validator: (value) => (value ?? '').isEmpty
+                                  ? 'Password is required.'
+                                  : null,
+                              onFieldSubmitted: (_) => _submit(),
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            ElevatedButton(
+                              onPressed: _submitting ? null : _submit,
+                              child: _submitting
+                                  ? const SizedBox.square(
+                                      dimension: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.paper,
+                                      ),
+                                    )
+                                  : const Text('Sign in'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

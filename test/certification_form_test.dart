@@ -12,10 +12,13 @@ import 'package:myportofolio_mobile/screens/login_screen.dart';
 import 'package:myportofolio_mobile/screens/menu.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
 import 'package:myportofolio_mobile/services/auth_state.dart';
+import 'package:myportofolio_mobile/widgets/left_drawer.dart';
+import 'package:myportofolio_mobile/widgets/portfolio_success_dialog.dart';
+import 'package:myportofolio_mobile/widgets/project_card.dart';
 import 'package:provider/provider.dart';
 
-const _successTitle = 'Sertifikasi berhasil ditambahkan!';
-const _expirationLabel = 'Tanggal Kedaluwarsa (opsional)';
+const _successTitle = 'Certification added';
+const _expirationLabel = 'Expiration Date (optional)';
 
 typedef _RecordedCertRequest = ({
   String method,
@@ -103,14 +106,27 @@ Future<void> _completeLogin(WidgetTester tester) async {
   expect(find.byType(LoginScreen), findsOneWidget);
   await tester.enterText(find.byType(TextFormField).at(0), 'qa-user');
   await tester.enterText(find.byType(TextFormField).at(1), 'qa-password');
-  final submit = find.text('Masuk');
+  final submit = find.widgetWithText(ElevatedButton, 'Sign in');
   await tester.ensureVisible(submit);
   await tester.tap(submit);
   await tester.pumpAndSettle();
 }
 
+Future<void> _tapVisible(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target.hitTestable());
+  await tester.pumpAndSettle();
+}
+
 Future<void> _openForm(WidgetTester tester) async {
-  await _tapVisible(tester, find.text('Tambah Sertifikasi'));
+  await _tapVisible(
+    tester,
+    find.descendant(
+      of: find.byType(ItemCard),
+      matching: find.text('Add Certification'),
+    ),
+  );
   if (find.byType(LoginScreen).evaluate().isNotEmpty) {
     await _completeLogin(tester);
   }
@@ -128,21 +144,14 @@ Future<void> _enterText(WidgetTester tester, String label, String value) async {
 }
 
 Future<void> _fillText(WidgetTester tester) async {
-  await _enterText(tester, 'Nama Sertifikasi', '  Flutter Associate  ');
-  await _enterText(tester, 'Lembaga Penerbit', 'Flutter Academy');
-  await _enterText(tester, 'ID Kredensial', 'FL-123');
+  await _enterText(tester, 'Certification Name', '  Flutter Associate  ');
+  await _enterText(tester, 'Issuing Organization', 'Flutter Academy');
+  await _enterText(tester, 'Credential ID', 'FL-123');
   await _enterText(
     tester,
-    'URL Kredensial',
+    'Credential URL',
     'https://example.com/verify/FL-123',
   );
-}
-
-Future<void> _tapVisible(WidgetTester tester, Finder target) async {
-  await tester.ensureVisible(target);
-  await tester.pumpAndSettle();
-  await tester.tap(target.hitTestable());
-  await tester.pumpAndSettle();
 }
 
 Future<void> _pickDate(WidgetTester tester, String label, DateTime date) async {
@@ -169,20 +178,7 @@ Future<void> _pickDate(WidgetTester tester, String label, DateTime date) async {
   expect(dialog, findsNothing);
 }
 
-Future<void> _dismissNavSnackBar(WidgetTester tester) async {
-  final snackBar = find.ancestor(
-    of: find.text('Kamu telah menekan tombol Tambah Sertifikasi!'),
-    matching: find.byType(SnackBar),
-  );
-  if (snackBar.evaluate().isNotEmpty) {
-    await tester.pump(tester.widget<SnackBar>(snackBar).duration);
-    await tester.pumpAndSettle();
-    expect(snackBar, findsNothing);
-  }
-}
-
 Future<void> _save(WidgetTester tester) async {
-  await _dismissNavSnackBar(tester);
   final button = find.byType(FilledButton);
   await tester.ensureVisible(button);
   await tester.pumpAndSettle();
@@ -193,111 +189,113 @@ Future<void> _save(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('input wajib kosong atau whitespace ditolak tanpa POST', (
+  testWidgets('required empty or whitespace inputs are rejected without POST', (
     tester,
   ) async {
     final backend = await _pumpApp(tester);
     await _openForm(tester);
-    await _enterText(tester, 'Nama Sertifikasi', '   ');
-    await _enterText(tester, 'ID Kredensial', '   ');
+    await _enterText(tester, 'Certification Name', '   ');
+    await _enterText(tester, 'Credential ID', '   ');
     await _save(tester);
 
     for (final field in [
-      'Nama Sertifikasi',
-      'Lembaga Penerbit',
-      'ID Kredensial',
-      'URL Kredensial',
-      'Tanggal Terbit',
+      'Certification Name',
+      'Issuing Organization',
+      'Credential ID',
+      'Credential URL',
+      'Issue Date',
     ]) {
-      expect(find.text('$field wajib diisi.'), findsOneWidget);
+      expect(find.text('$field is required.'), findsOneWidget);
     }
     expect(find.text(_successTitle), findsNothing);
     expect(backend.posts, isEmpty);
   });
 
-  testWidgets('batas panjang teks dan URL diterapkan tanpa POST', (
+  testWidgets('text and URL max lengths are enforced without POST', (
     tester,
   ) async {
     final backend = await _pumpApp(tester);
     await _openForm(tester);
     for (final field in [
-      'Nama Sertifikasi',
-      'Lembaga Penerbit',
-      'ID Kredensial',
+      'Certification Name',
+      'Issuing Organization',
+      'Credential ID',
     ]) {
       await _enterText(tester, field, 'a' * 256);
     }
     await _enterText(
       tester,
-      'URL Kredensial',
+      'Credential URL',
       'https://example.com/${'a' * 181}',
     );
     await _save(tester);
 
     for (final field in [
-      'Nama Sertifikasi',
-      'Lembaga Penerbit',
-      'ID Kredensial',
+      'Certification Name',
+      'Issuing Organization',
+      'Credential ID',
     ]) {
-      expect(find.text('$field maksimal 255 karakter.'), findsOneWidget);
+      expect(
+        find.text('$field must be at most 255 characters.'),
+        findsOneWidget,
+      );
     }
-    expect(find.text('URL Kredensial maksimal 200 karakter.'), findsOneWidget);
+    expect(
+      find.text('Credential URL must be at most 200 characters.'),
+      findsOneWidget,
+    );
     expect(find.text(_successTitle), findsNothing);
     expect(backend.posts, isEmpty);
   });
 
   testWidgets(
-    'URL tanpa host, skema lain, dan spasi internal ditolak tanpa POST',
+    'invalid URL host, unsafe scheme, and internal spaces are rejected without POST',
     (tester) async {
       final backend = await _pumpApp(tester);
       await _openForm(tester);
       await _fillText(tester);
-      await _pickDate(tester, 'Tanggal Terbit', DateTime(2026, 11, 20));
+      await _pickDate(tester, 'Issue Date', DateTime(2026, 11, 20));
 
       for (final url in [
         'https:///verify',
         'javascript:alert(1)',
         'https://example.com/a b',
       ]) {
-        await _enterText(tester, 'URL Kredensial', url);
+        await _enterText(tester, 'Credential URL', url);
         await _save(tester);
-        expect(
-          find.text('Masukkan URL HTTP atau HTTPS yang valid.'),
-          findsOneWidget,
-        );
+        expect(find.text('Enter a valid HTTP or HTTPS URL.'), findsOneWidget);
         expect(find.text(_successTitle), findsNothing);
       }
       expect(backend.posts, isEmpty);
     },
   );
 
-  testWidgets(
-    'urutan tanggal diperiksa ulang lalu POST 201 saat tanggal sama',
-    (tester) async {
-      final backend = await _pumpApp(tester);
-      await _openForm(tester);
-      await _fillText(tester);
-      await _pickDate(tester, 'Tanggal Terbit', DateTime(2026, 11, 20));
-      await _pickDate(tester, _expirationLabel, DateTime(2026, 11, 19));
-      await _save(tester);
-      expect(
-        find.text('Tanggal kedaluwarsa tidak boleh sebelum tanggal terbit.'),
-        findsOneWidget,
-      );
-      expect(find.text(_successTitle), findsNothing);
-      expect(backend.posts, isEmpty);
+  testWidgets('date ordering re-validates and POST 201 succeeds on same day', (
+    tester,
+  ) async {
+    final backend = await _pumpApp(tester);
+    await _openForm(tester);
+    await _fillText(tester);
+    await _pickDate(tester, 'Issue Date', DateTime(2026, 11, 20));
+    await _pickDate(tester, _expirationLabel, DateTime(2026, 11, 19));
+    await _save(tester);
+    expect(
+      find.text('Expiration Date cannot be earlier than Issue Date.'),
+      findsOneWidget,
+    );
+    expect(find.text(_successTitle), findsNothing);
+    expect(backend.posts, isEmpty);
 
-      await _pickDate(tester, 'Tanggal Terbit', DateTime(2026, 11, 19));
-      await _save(tester);
-      expect(backend.posts, hasLength(1));
-      expect(find.text(_successTitle), findsOneWidget);
-      expect(find.text('Tanggal Terbit: 2026-11-19'), findsOneWidget);
-      expect(find.text('Tanggal Kedaluwarsa: 2026-11-19'), findsOneWidget);
-    },
-  );
+    await _pickDate(tester, 'Issue Date', DateTime(2026, 11, 19));
+    await _save(tester);
+    expect(backend.posts, hasLength(1));
+    expect(find.byType(PortfolioSuccessDialog), findsOneWidget);
+    expect(find.text(_successTitle), findsOneWidget);
+    expect(find.text('19 Nov 2026'), findsNWidgets(2));
+  });
 
   testWidgets(
-    'POST 201 mengirim JSON bertoken tanpa id, tampilkan data server, dan reset form',
+    'POST 201 sends tokenized JSON without id, shows server response, and resets form',
     (tester) async {
       final backend = await _pumpApp(
         tester,
@@ -314,7 +312,7 @@ void main() {
       );
       await _openForm(tester);
       await _fillText(tester);
-      await _pickDate(tester, 'Tanggal Terbit', DateTime(2026, 11, 20));
+      await _pickDate(tester, 'Issue Date', DateTime(2026, 11, 20));
       await _pickDate(tester, _expirationLabel, DateTime(2027, 11, 20));
       await _save(tester);
 
@@ -334,65 +332,75 @@ void main() {
         'credential_url': 'https://example.com/verify/FL-123',
       });
 
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(PortfolioSuccessDialog), findsOneWidget);
       expect(find.text(_successTitle), findsOneWidget);
-      for (final line in [
-        'Nama Sertifikasi: Flutter Associate (Server)',
-        'Lembaga Penerbit: Flutter Academy',
-        'ID Kredensial: FL-123',
-        'URL Kredensial: https://example.com/verify/FL-123',
-        'Tanggal Terbit: 2026-11-20',
-        'Tanggal Kedaluwarsa: 2027-11-20',
+      for (final value in [
+        'Flutter Associate (Server)',
+        'Flutter Academy',
+        'FL-123',
+        'https://example.com/verify/FL-123',
+        '20 Nov 2026',
+        '20 Nov 2027',
       ]) {
-        expect(find.text(line), findsOneWidget);
+        expect(find.text(value), findsOneWidget);
       }
 
-      await tester.tap(find.text('Tutup'));
+      await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(PortfolioSuccessDialog), findsNothing);
       expect(find.byType(CertificationFormPage), findsOneWidget);
       expect(find.text('  Flutter Associate  '), findsNothing);
       expect(find.text('Nov 20, 2027'), findsNothing);
 
       await _save(tester);
       expect(backend.posts, hasLength(1));
-      expect(find.text('Nama Sertifikasi wajib diisi.'), findsOneWidget);
+      expect(find.text('Certification Name is required.'), findsOneWidget);
     },
   );
 
-  testWidgets('tanggal kedaluwarsa opsional mengirim null saat dikosongkan', (
+  testWidgets('optional expiration date sends null when cleared', (
     tester,
   ) async {
     final backend = await _pumpApp(tester);
     await _openForm(tester);
     await _fillText(tester);
-    await _pickDate(tester, 'Tanggal Terbit', DateTime(2026, 11, 20));
+    await _pickDate(tester, 'Issue Date', DateTime(2026, 11, 20));
     await _pickDate(tester, _expirationLabel, DateTime(2027, 11, 20));
-    await _tapVisible(tester, find.byTooltip('Hapus tanggal kedaluwarsa'));
+    await _tapVisible(tester, find.byTooltip('Clear expiration date'));
     await _save(tester);
 
     expect(backend.posts, hasLength(1));
     final decoded =
         jsonDecode(backend.posts.single.body) as Map<String, dynamic>;
     expect(decoded['expiration_date'], isNull);
-    expect(find.text('Tanggal Kedaluwarsa: Tidak diisi'), findsOneWidget);
+    expect(find.text('No expiration'), findsOneWidget);
   });
 
-  testWidgets('navigasi terproteksi dan batal login menahan akses form', (
+  testWidgets('protected navigation and cancelled login guard form access', (
     tester,
   ) async {
     final backend = await _pumpApp(tester);
 
-    await _tapVisible(tester, find.text('Tambah Sertifikasi'));
+    await _tapVisible(
+      tester,
+      find.descendant(
+        of: find.byType(ItemCard),
+        matching: find.text('Add Certification'),
+      ),
+    );
     expect(find.byType(LoginScreen), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(MyHomePage), findsOneWidget);
     expect(find.byType(CertificationFormPage), findsNothing);
 
-    await tester.tap(find.byIcon(Icons.menu));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Add Certification'));
+    await _tapVisible(tester, find.byTooltip('Open navigation menu'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LeftDrawer),
+        matching: find.text('Add Certification'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(LoginScreen), findsOneWidget);
     await tester.binding.handlePopRoute();
@@ -400,9 +408,15 @@ void main() {
     expect(find.byType(MyHomePage), findsOneWidget);
     expect(find.byType(CertificationFormPage), findsNothing);
 
-    await _tapVisible(tester, find.text('Lihat Sertifikasi'));
+    await _tapVisible(
+      tester,
+      find.descendant(
+        of: find.byType(ItemCard),
+        matching: find.text('Certifications'),
+      ),
+    );
     expect(find.byType(CertificationListScreen), findsOneWidget);
-    await tester.tap(find.byTooltip('Tambah Sertifikasi'));
+    await tester.tap(find.byTooltip('Add Certification'));
     await tester.pumpAndSettle();
     expect(find.byType(LoginScreen), findsOneWidget);
     await tester.binding.handlePopRoute();
@@ -413,35 +427,35 @@ void main() {
   });
 
   testWidgets(
-    'POST 201 lalu Lihat Daftar memperbarui daftar sertifikasi dari Home dan List',
+    'POST 201 then View Certifications refreshes list from Home and List',
     (tester) async {
       final backend = await _pumpApp(tester);
       await _openForm(tester);
       await _fillText(tester);
-      await _pickDate(tester, 'Tanggal Terbit', DateTime(2026, 11, 20));
+      await _pickDate(tester, 'Issue Date', DateTime(2026, 11, 20));
       await _save(tester);
 
-      await tester.tap(find.text('Lihat Daftar'));
+      await tester.tap(find.text('View Certifications'));
       await tester.pumpAndSettle();
       expect(find.byType(CertificationListScreen), findsOneWidget);
       expect(find.text('Flutter Associate'), findsOneWidget);
       expect(backend.gets, hasLength(1));
 
-      await tester.tap(find.byTooltip('Tambah Sertifikasi'));
+      await tester.tap(find.byTooltip('Add Certification'));
       await tester.pumpAndSettle();
       expect(find.byType(CertificationFormPage), findsOneWidget);
-      await _enterText(tester, 'Nama Sertifikasi', 'Second Cert');
-      await _enterText(tester, 'Lembaga Penerbit', 'Second Org');
-      await _enterText(tester, 'ID Kredensial', 'SEC-2');
+      await _enterText(tester, 'Certification Name', 'Second Cert');
+      await _enterText(tester, 'Issuing Organization', 'Second Org');
+      await _enterText(tester, 'Credential ID', 'SEC-2');
       await _enterText(
         tester,
-        'URL Kredensial',
+        'Credential URL',
         'https://example.com/verify/SEC-2',
       );
-      await _pickDate(tester, 'Tanggal Terbit', DateTime(2026, 11, 21));
+      await _pickDate(tester, 'Issue Date', DateTime(2026, 11, 21));
       await _save(tester);
 
-      await tester.tap(find.text('Lihat Daftar'));
+      await tester.tap(find.text('View Certifications'));
       await tester.pumpAndSettle();
       expect(find.byType(CertificationListScreen), findsOneWidget);
       expect(find.text('Flutter Associate'), findsOneWidget);
@@ -451,7 +465,7 @@ void main() {
   );
 
   testWidgets(
-    'POST 401 menghapus sesi, meminta login ulang, menjaga isian, dan tidak auto-replay',
+    'POST 401 clears session, prompts re-login, preserves input, and does not auto-replay',
     (tester) async {
       final backend = await _pumpApp(
         tester,
@@ -459,15 +473,15 @@ void main() {
       );
       await _openForm(tester);
       await _fillText(tester);
-      await _pickDate(tester, 'Tanggal Terbit', DateTime(2026, 11, 20));
+      await _pickDate(tester, 'Issue Date', DateTime(2026, 11, 20));
       await _pickDate(tester, _expirationLabel, DateTime(2027, 11, 20));
       await _save(tester);
 
       expect(backend.posts, hasLength(1));
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(PortfolioSuccessDialog), findsNothing);
       expect(find.byType(LoginScreen), findsOneWidget);
       expect(
-        find.text('Sesi tidak valid. Silakan masuk lagi.'),
+        find.text('Your session has expired. Please sign in again.'),
         findsOneWidget,
       );
 
@@ -479,7 +493,6 @@ void main() {
       expect(find.byType(CertificationFormPage), findsOneWidget);
       expect(auth.isLoggedIn, isTrue);
       expect(auth.token, 'token-2');
-      // Tidak auto-replay setelah re-login.
       expect(backend.posts, hasLength(1));
 
       expect(find.text('  Flutter Associate  '), findsOneWidget);
@@ -496,7 +509,7 @@ void main() {
     },
   );
 
-  testWidgets('POST 403 menjaga sesi dan isian tanpa login ulang', (
+  testWidgets('POST 403 preserves session and input without re-login', (
     tester,
   ) async {
     final backend = await _pumpApp(
@@ -505,15 +518,15 @@ void main() {
     );
     await _openForm(tester);
     await _fillText(tester);
-    await _pickDate(tester, 'Tanggal Terbit', DateTime(2026, 11, 20));
+    await _pickDate(tester, 'Issue Date', DateTime(2026, 11, 20));
     await _save(tester);
 
     expect(backend.posts, hasLength(1));
     expect(find.byType(LoginScreen), findsNothing);
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(PortfolioSuccessDialog), findsNothing);
     expect(find.byType(CertificationFormPage), findsOneWidget);
     expect(
-      find.text('Akun ini tidak memiliki izin untuk tindakan tersebut.'),
+      find.text('You do not have permission to perform this action.'),
       findsOneWidget,
     );
     expect(find.text('  Flutter Associate  '), findsOneWidget);
@@ -525,39 +538,40 @@ void main() {
     expect(auth.token, 'token-1');
   });
 
+  testWidgets('POST 400 and network failure preserve input and show SnackBar', (
+    tester,
+  ) async {
+    final backend = await _pumpApp(
+      tester,
+      postHandlers: [
+        (_) => http.Response('{"name":["Invalid"]}', 400),
+        (_) => throw http.ClientException('offline'),
+      ],
+    );
+    await _openForm(tester);
+    await _fillText(tester);
+    await _pickDate(tester, 'Issue Date', DateTime(2026, 11, 20));
+    await _save(tester);
+
+    expect(backend.posts, hasLength(1));
+    expect(find.byType(PortfolioSuccessDialog), findsNothing);
+    expect(
+      find.text(
+        'The server rejected the submitted data. Please review your input.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('  Flutter Associate  '), findsOneWidget);
+
+    await _save(tester);
+    expect(backend.posts, hasLength(2));
+    expect(find.byType(PortfolioSuccessDialog), findsNothing);
+    expect(find.text('Could not connect to the server.'), findsOneWidget);
+    expect(find.text('  Flutter Associate  '), findsOneWidget);
+  });
+
   testWidgets(
-    'POST 400 dan gangguan jaringan menjaga isian serta menampilkan SnackBar',
-    (tester) async {
-      final backend = await _pumpApp(
-        tester,
-        postHandlers: [
-          (_) => http.Response('{"name":["Invalid"]}', 400),
-          (_) => throw http.ClientException('offline'),
-        ],
-      );
-      await _openForm(tester);
-      await _fillText(tester);
-      await _pickDate(tester, 'Tanggal Terbit', DateTime(2026, 11, 20));
-      await _save(tester);
-
-      expect(backend.posts, hasLength(1));
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(
-        find.text('Data ditolak oleh server. Periksa isian Anda.'),
-        findsOneWidget,
-      );
-      expect(find.text('  Flutter Associate  '), findsOneWidget);
-
-      await _save(tester);
-      expect(backend.posts, hasLength(2));
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(find.text('Tidak dapat terhubung ke server.'), findsOneWidget);
-      expect(find.text('  Flutter Associate  '), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'batal re-login setelah 401 menjaga sesi keluar, mempertahankan isian, dan tanpa auto-replay',
+    'cancelling re-login after 401 keeps logged out, preserves input, and avoids auto-replay',
     (tester) async {
       final backend = await _pumpApp(
         tester,
@@ -565,7 +579,7 @@ void main() {
       );
       await _openForm(tester);
       await _fillText(tester);
-      await _pickDate(tester, 'Tanggal Terbit', DateTime(2026, 11, 20));
+      await _pickDate(tester, 'Issue Date', DateTime(2026, 11, 20));
       await _pickDate(tester, _expirationLabel, DateTime(2027, 11, 20));
       await _save(tester);
 
@@ -585,7 +599,6 @@ void main() {
       expect(find.text('  Flutter Associate  '), findsOneWidget);
       expect(find.text('Nov 20, 2027'), findsOneWidget);
 
-      // Re-saving prompts Login again, then explicit Save succeeds cleanly.
       await _save(tester);
       expect(find.byType(LoginScreen), findsOneWidget);
       await _completeLogin(tester);
@@ -596,23 +609,29 @@ void main() {
   );
 
   testWidgets(
-    'Tutup setelah 201 dari List lalu Back memicu refresh daftar sertifikasi',
+    'Close after 201 from List then Back triggers certification list refresh',
     (tester) async {
       final backend = await _pumpApp(tester);
-      await _tapVisible(tester, find.text('Lihat Sertifikasi'));
+      await _tapVisible(
+        tester,
+        find.descendant(
+          of: find.byType(ItemCard),
+          matching: find.text('Certifications'),
+        ),
+      );
       expect(find.byType(CertificationListScreen), findsOneWidget);
       expect(backend.gets, hasLength(1));
 
-      await tester.tap(find.byTooltip('Tambah Sertifikasi'));
+      await tester.tap(find.byTooltip('Add Certification'));
       await tester.pumpAndSettle();
       await _completeLogin(tester);
 
       await _fillText(tester);
-      await _pickDate(tester, 'Tanggal Terbit', DateTime(2026, 11, 20));
+      await _pickDate(tester, 'Issue Date', DateTime(2026, 11, 20));
       await _save(tester);
       expect(find.text(_successTitle), findsOneWidget);
 
-      await tester.tap(find.text('Tutup'));
+      await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
       expect(find.byType(CertificationFormPage), findsOneWidget);
 
@@ -625,7 +644,7 @@ void main() {
   );
 
   testWidgets(
-    'skala teks 200% dan karakter Unicode panjang tampil tanpa overflow',
+    '200% text scale and long Unicode strings render without overflow',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -647,17 +666,21 @@ void main() {
       await _openForm(tester);
       await _enterText(
         tester,
-        'Nama Sertifikasi',
-        'Sertifikasi Keamanan Şebnem Çağrı Café',
+        'Certification Name',
+        'Security Architecture Şebnem Çağrı Café',
       );
-      await _enterText(tester, 'Lembaga Penerbit', 'İstanbul Teknik Enstitüsü');
-      await _enterText(tester, 'ID Kredensial', 'TR-İĞŞ-2026');
       await _enterText(
         tester,
-        'URL Kredensial',
+        'Issuing Organization',
+        'İstanbul Teknik Enstitüsü',
+      );
+      await _enterText(tester, 'Credential ID', 'TR-İĞŞ-2026');
+      await _enterText(
+        tester,
+        'Credential URL',
         'https://example.com/verify/unicode-cert-2026',
       );
-      await _pickDate(tester, 'Tanggal Terbit', DateTime(2026, 11, 20));
+      await _pickDate(tester, 'Issue Date', DateTime(2026, 11, 20));
       await _save(tester);
 
       expect(find.text(_successTitle), findsOneWidget);
@@ -666,7 +689,7 @@ void main() {
   );
 
   testWidgets(
-    'mencegah pengiriman ganda dan menonaktifkan drawer saat POST masih diproses',
+    'prevents duplicate submission and disables drawer during in-flight POST',
     (tester) async {
       final pendingPost = Completer<http.Response>();
       final backend = await _pumpApp(
@@ -675,16 +698,15 @@ void main() {
       );
       await _openForm(tester);
       await _fillText(tester);
-      await _pickDate(tester, 'Tanggal Terbit', DateTime(2026, 11, 20));
+      await _pickDate(tester, 'Issue Date', DateTime(2026, 11, 20));
 
-      await _dismissNavSnackBar(tester);
       final button = find.byType(FilledButton);
       await tester.ensureVisible(button);
       await tester.pumpAndSettle();
       await tester.tap(button.hitTestable());
       await tester.pump();
 
-      expect(find.text('Menyimpan…'), findsOneWidget);
+      expect(find.text('Saving...'), findsOneWidget);
       expect(tester.widget<FilledButton>(button).onPressed, isNull);
       expect(
         tester.widget<Scaffold>(find.byType(Scaffold).last).drawer,
@@ -720,7 +742,7 @@ void main() {
     Size(1280, 800),
   ]) {
     testWidgets(
-      'Simpan terjangkau pada ${size.width.toInt()}×${size.height.toInt()}',
+      'Save remains reachable at ${size.width.toInt()}x${size.height.toInt()}',
       (tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = size;
@@ -730,13 +752,12 @@ void main() {
         await _openForm(tester);
 
         if (size.width == 320) {
-          await _dismissNavSnackBar(tester);
-          await _enterText(tester, 'Nama Sertifikasi', 'Flutter Associate');
+          await _enterText(tester, 'Certification Name', 'Flutter Associate');
           tester.view.viewInsets = const FakeViewPadding(bottom: 280);
           addTearDown(tester.view.resetViewInsets);
           await tester.pumpAndSettle();
 
-          final saveButton = find.text('Simpan').hitTestable();
+          final saveButton = find.text('Save').hitTestable();
           await tester.dragUntilVisible(
             saveButton,
             find.byType(SingleChildScrollView),
@@ -747,7 +768,7 @@ void main() {
         } else {
           await _save(tester);
         }
-        expect(find.text('Tanggal Terbit wajib diisi.'), findsOneWidget);
+        expect(find.text('Issue Date is required.'), findsOneWidget);
         expect(backend.posts, isEmpty);
         expect(tester.takeException(), isNull);
       },

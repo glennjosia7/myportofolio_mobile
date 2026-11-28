@@ -689,3 +689,96 @@ alat berikut secara transparan:
     secara manual oleh mahasiswa; tidak ada klaim bahwa seluruh kode ditulis
     manual, tidak ada tautan percakapan AI yang dibuat-buat, dan tidak ada
     kredensial yang disimpan ke repositori.
+
+## UI/UX Redesign V2 — Quiet Liquid Glass, Functional Recovery & English Chrome
+
+Pembaruan V2 menyempurnakan antarmuka mobile pasca-Assignment 9 tanpa mengubah
+kontrak backend Django (`410287e`) maupun menghilangkan fitur Assignment 7–9:
+
+- **Bahasa antarmuka konsisten Inggris (C06):** Seluruh label UI aplikasi,
+  navigasi, formulir, validasi, pesan error jaringan, dialog konfirmasi, serta
+  label launcher native (`AndroidManifest.xml`, `Info.plist`, `web/index.html`)
+  menggunakan bahasa Inggris tanpa banner `DEBUG` (`debugShowCheckedModeBanner: false`).
+- **Quiet Liquid Glass & Tipografi Editorial (C01, C04):** Menggunakan palet
+  website Deep Navy (`#071525`) dan Mint Teal (`#36C2AE`), font lokal
+  `Space Grotesk` dengan angka tabular (`tabularFigures`), satu keluarga ikon
+  outline berlisensi MIT (`lucide_icons_flutter` `LucideIcons300`), ikon aplikasi
+  `M.` khusus untuk Web, Android (termasuk adaptive icon dan splash `#071525`),
+  iOS, dan macOS, serta efek blur selektif terbatas (`<= 2` `BackdropFilter`
+  aktif bersamaan pada `FloatingNavDock` dan `LeftDrawer`, dengan fallback solid
+  saat `highContrast` aktif dan pengurangan gerak saat `disableAnimations` aktif).
+- **Resolusi `API_BASE_URL` lokal yang lebih aman (C02):** `lib/config.dart`
+  tetap memprioritaskan `--dart-define=API_BASE_URL`, memakai default
+  `http://127.0.0.1:8000` pada Flutter Web mode debug agar Chrome lokal langsung
+  terhubung ke Django lokal tanpa timeout `10.0.2.2`, serta mempertahankan
+  default emulator `http://10.0.2.2:8000` di luar Web debug (tanpa hardcode
+  `localhost` pada build release).
+
+### Menjalankan Secara Lokal & Pengujian Manual (C02 & C05)
+
+1. **Jalankan backend Django lokal** dari direktori `myportofolio`:
+
+   ```bash
+   cd ../myportofolio
+   export PRODUCTION=False
+   export DEBUG=True
+   .venv/bin/python manage.py check
+   .venv/bin/python manage.py migrate --check
+   .venv/bin/python manage.py runserver 127.0.0.1:8000 --noreload
+   ```
+
+2. **Buat akun superuser QA lokal secara manual** (disarankan username
+   `portfolio_qa_admin`, password dipilih sendiri oleh pengguna di terminal dan
+   **tidak pernah** disimpan ke Git/kode/README):
+
+   ```bash
+   cd ../myportofolio
+   PRODUCTION=False DEBUG=True .venv/bin/python manage.py createsuperuser --username portfolio_qa_admin --email portfolio_qa_admin@example.local
+   ```
+
+   Hanya pengguna dengan `is_superuser=True` yang diizinkan melakukan `POST`
+   pada `/api/v1/projects/` dan `/api/v1/certifications/` (user biasa menerima
+   `403 Forbidden`).
+
+3. **Jalankan Flutter Web lokal pada origin stabil (`127.0.0.1:8080`):**
+
+   ```bash
+   flutter pub get
+   dart run build_runner build
+   flutter run -d chrome --web-hostname 127.0.0.1 --web-port 8080 --dart-define=API_BASE_URL=http://127.0.0.1:8000
+   ```
+
+4. **Jalankan pada Emulator Android lokal:**
+
+   ```bash
+   adb reverse tcp:8000 tcp:8000
+   flutter run -d <emulator-id> --dart-define=API_BASE_URL=http://127.0.0.1:8000
+   ```
+
+5. **Build Release APK (backend HTTPS):**
+
+   ```bash
+   flutter build apk --release --dart-define=API_BASE_URL=https://<backend-https-anda>
+   ```
+
+Ringkasan lengkap audit, token warna/kontras, verifikasi E2E, dan skor desain
+tersedia di [design brief V2](docs/ui-ux/v2/DESIGN_BRIEF.md),
+[laporan final V2](docs/ui-ux/v2/FINAL_REPORT.md), dan
+[laporan polish V2.1](docs/ui-ux/v2/POLISH_REPORT.md).
+
+#### Penggunaan AI — Redesign V2 & Polish V2.1
+
+- **Alat:** Antigravity (orkestrasi dan eksekusi menggunakan model Gemini dengan
+  subagent riset/audit read-only independen) dan skill `antislop`
+  (`miqdadbadjuber/anti-slop` v3.2.33, MIT) serta panduan Ponytail/Caveman.
+- **Validasi:** Subagent independen mengaudit screenshot aktual dan kode sumber
+  pada tahap V2 (menemukan bug layer `Material` di `LeftDrawer`, target tap 42dp
+  pada `GlassIconButton`, over-budget blur 4 layer, focus ring drawer, serta
+  regresi crop potret mobile) dan tahap V2.1 (menemukan pelanggaran Anti-Slop
+  R-07 graph-paper grid pada cover `FlagWarden` serta potongan teks/scroll cue
+  dialog sukses di 320px dan 200% text scale) sebelum seluruhnya diperbaiki dan
+  diverifikasi ulang pada Web dan Android Emulator (`82/82` test lulus).
+- **Batasan & koreksi:** Seluruh mutasi Git (pembuatan branch
+  `feat/premium-liquid-glass-ui`, staging, commit, dan push), pembuatan akun
+  superuser QA permanen di mesin lokal, serta redeploy backend PWS tetap
+  dilakukan manual oleh mahasiswa.
