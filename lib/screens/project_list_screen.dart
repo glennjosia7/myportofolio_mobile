@@ -5,11 +5,13 @@ import 'package:myportofolio_mobile/screens/project_form.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
 import 'package:myportofolio_mobile/theme/app_tokens.dart';
 import 'package:myportofolio_mobile/utils/formatters.dart';
+import 'package:myportofolio_mobile/utils/technology_registry.dart';
 import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/floating_nav_dock.dart';
 import 'package:myportofolio_mobile/widgets/glass_surface.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
 import 'package:myportofolio_mobile/widgets/state_views.dart';
+import 'package:myportofolio_mobile/widgets/technology_chip.dart';
 import 'package:provider/provider.dart';
 
 class ProjectListScreen extends StatefulWidget {
@@ -289,6 +291,7 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
   ) {
     final hasImage = _isSafeImageUrl(project.projectImageUrl);
     final monogram = projectMonogram(project.title);
+    final technologies = resolveTechStack(project.techStack);
     return FocusRingCard(
       onTap: () => _openDetail(project),
       child: Column(
@@ -361,16 +364,12 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(project.title, style: textTheme.titleMedium),
-                      if (project.techStack.trim().isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          project.techStack.trim(),
-                          style: textTheme.bodySmall?.copyWith(
-                            color: AppColors.accent,
-                            fontWeight: FontWeight.w500,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                      if (technologies.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        TechnologyChipWrap(
+                          technologies: technologies,
+                          density: TechnologyChipDensity.compact,
+                          maxVisible: 4,
                         ),
                       ],
                       const SizedBox(height: AppSpacing.sm),

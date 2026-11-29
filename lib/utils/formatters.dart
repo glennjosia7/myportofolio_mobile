@@ -30,12 +30,11 @@ String formatDisplayDate(String raw) {
 List<String> parseTechTags(String techStack) {
   final trimmed = techStack.trim();
   if (trimmed.isEmpty) return const [];
-  final parts = trimmed
+  return trimmed
       .split(RegExp(r'[,;•|\n]+'))
       .map((item) => item.trim())
       .where((item) => item.isNotEmpty)
       .toList();
-  return parts.isEmpty ? [trimmed] : parts;
 }
 
 /// Derives a 1-2 character uppercase monogram from an actual project title.

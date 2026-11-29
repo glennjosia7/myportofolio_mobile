@@ -763,10 +763,32 @@ kontrak backend Django (`410287e`) maupun menghilangkan fitur Assignment 7–9:
 
 Ringkasan lengkap audit, token warna/kontras, verifikasi E2E, dan skor desain
 tersedia di [design brief V2](docs/ui-ux/v2/DESIGN_BRIEF.md),
-[laporan final V2](docs/ui-ux/v2/FINAL_REPORT.md), dan
-[laporan polish V2.1](docs/ui-ux/v2/POLISH_REPORT.md).
+[laporan final V2](docs/ui-ux/v2/FINAL_REPORT.md),
+[laporan polish V2.1](docs/ui-ux/v2/POLISH_REPORT.md), dan
+[laporan V2.2 Technology Icons](docs/ui-ux/v2/TECH_ICONS_REPORT.md).
 
-#### Penggunaan AI — Redesign V2 & Polish V2.1
+### V2.2 — Automatic Technology Brand Icons
+
+Pembaruan V2.2 menambahkan ikon merek teknologi otomatis pada lapisan presentasi
+**Project List**, **Project Details**, **Add Project** (*live preview*), dan
+**Project Success Dialog** tanpa mengubah kontrak string `Project.tech_stack`,
+tanpa mengimplementasikan Full CRUD (`PATCH`/`PUT`/`DELETE`), dan tanpa request
+CDN saat runtime:
+
+- **Sintaks input `tech_stack`:** Gunakan pemisah koma (`,`), titik koma (`;`),
+  pipa (`|`), bullet (`•`), atau baris baru (`\n`), misalnya
+  `Python, JS, Rust, Java, Django REST Framework`. Nama majemuk (`.NET`, `C++`,
+  `C#`, `Node.js`, `Next.js`, `GitHub Actions`, `Tailwind CSS`) tetap utuh, dan
+  akhiran versi eksplisit (seperti `Python 3.12` atau `Rust 1.85`) dipertahankan
+  sambil tetap menampilkan logo teknologi dasarnya. Nilai yang tidak dikenali
+  tetap ditampilkan apa adanya dengan ikon netral `AppIcons.code`.
+- **Atribusi aset lokal:** Seluruh 44 ikon SVG lokal berasal dari
+  [`devicons/devicon`](https://github.com/devicons/devicon) rilis `v2.18.0`
+  (komit `32fe1d3b3f36ad11f90ab94f7db59738139c2bf6`, lisensi MIT) yang dibundel di
+  `assets/tech_icons/` dengan daftar sumber dan catatan merek dagang lengkap di
+  [`assets/tech_icons/LICENSES.md`](assets/tech_icons/LICENSES.md).
+
+#### Penggunaan AI — Redesign V2, Polish V2.1 & V2.2 Technology Icons
 
 - **Alat:** Antigravity (orkestrasi dan eksekusi menggunakan model Gemini dengan
   subagent riset/audit read-only independen) dan skill `antislop`
@@ -774,11 +796,13 @@ tersedia di [design brief V2](docs/ui-ux/v2/DESIGN_BRIEF.md),
 - **Validasi:** Subagent independen mengaudit screenshot aktual dan kode sumber
   pada tahap V2 (menemukan bug layer `Material` di `LeftDrawer`, target tap 42dp
   pada `GlassIconButton`, over-budget blur 4 layer, focus ring drawer, serta
-  regresi crop potret mobile) dan tahap V2.1 (menemukan pelanggaran Anti-Slop
+  regresi crop potret mobile), tahap V2.1 (menemukan pelanggaran Anti-Slop
   R-07 graph-paper grid pada cover `FlagWarden` serta potongan teks/scroll cue
-  dialog sukses di 320px dan 200% text scale) sebelum seluruhnya diperbaiki dan
-  diverifikasi ulang pada Web dan Android Emulator (`82/82` test lulus).
-- **Batasan & koreksi:** Seluruh mutasi Git (pembuatan branch
-  `feat/premium-liquid-glass-ui`, staging, commit, dan push), pembuatan akun
-  superuser QA permanen di mesin lokal, serta redeploy backend PWS tetap
-  dilakukan manual oleh mahasiswa.
+  dialog sukses di 320px dan 200% text scale), dan tahap V2.2 (menemukan
+  kontras gelap `.NET` SVG P2 tanpa `darkSurfaceColor`, klip helper `Tech Stack`
+  di 320px 200% scale, serta edge case delimiter-only `parseTechTags`) sebelum
+  seluruhnya diperbaiki dan diverifikasi ulang pada Web dan Android Emulator
+  (`92/92` test lulus).
+- **Batasan & koreksi:** Seluruh mutasi Git, pembuatan akun superuser QA
+  permanen di mesin lokal, serta redeploy backend PWS tetap dilakukan manual oleh
+  mahasiswa; Full CRUD tetap di luar cakupan sesuai rubrik Assignment 9.

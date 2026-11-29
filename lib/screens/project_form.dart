@@ -4,11 +4,12 @@ import 'package:myportofolio_mobile/screens/project_list_screen.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
 import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/theme/app_tokens.dart';
-import 'package:myportofolio_mobile/utils/formatters.dart';
+import 'package:myportofolio_mobile/utils/technology_registry.dart';
 import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/glass_surface.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
 import 'package:myportofolio_mobile/widgets/portfolio_success_dialog.dart';
+import 'package:myportofolio_mobile/widgets/technology_chip.dart';
 import 'package:provider/provider.dart';
 
 class ProjectFormPage extends StatefulWidget {
@@ -59,6 +60,7 @@ class _ProjectFormPageState extends State<ProjectFormPage> {
     required String label,
     required TextEditingController controller,
     required FormFieldValidator<String> validator,
+    String? helperText,
     int maxLines = 1,
     TextInputType? keyboardType,
   }) => TextFormField(
@@ -69,6 +71,8 @@ class _ProjectFormPageState extends State<ProjectFormPage> {
     keyboardType: keyboardType,
     decoration: InputDecoration(
       labelText: label,
+      helperText: helperText,
+      helperMaxLines: 4,
       alignLabelWithHint: maxLines > 1,
       errorMaxLines: 4,
     ),
@@ -123,7 +127,7 @@ class _ProjectFormPageState extends State<ProjectFormPage> {
           subtitle: 'Your portfolio has been updated.',
           itemTitle: project.title,
           itemSubtitle: project.description,
-          tags: parseTechTags(project.techStack),
+          technologies: resolveTechStack(project.techStack),
           metadata: metadata,
           primaryActionLabel: 'View Projects',
         ),
@@ -276,12 +280,55 @@ class _ProjectFormPageState extends State<ProjectFormPage> {
                                 validator: (value) =>
                                     _required(value, 'Description'),
                               ),
-                              _field(
-                                id: 'technologiesField',
-                                label: 'Tech Stack',
-                                controller: _stack,
-                                validator: (value) =>
-                                    _required(value, 'Tech Stack', limit: 255),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _field(
+                                    id: 'technologiesField',
+                                    label: 'Tech Stack',
+                                    controller: _stack,
+                                    helperText: 'Separate technologies with commas (e.g., Python, JavaScript, Rust)',
+                                    validator: (value) => _required(
+                                      value,
+                                      'Tech Stack',
+                                      limit: 255,
+                                    ),
+                                  ),
+                                  ValueListenableBuilder<TextEditingValue>(
+                                    valueListenable: _stack,
+                                    builder: (context, value, _) {
+                                      final detected = resolveTechStack(
+                                        value.text,
+                                      );
+                                      if (detected.isEmpty) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return Padding(
+                                        padding: const EdgeInsets.only(
+                                          top: AppSpacing.sm,
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            Text(
+                                              'Detected technologies',
+                                              style: textTheme.bodySmall,
+                                            ),
+                                            const SizedBox(
+                                              height: AppSpacing.xs,
+                                            ),
+                                            TechnologyChipWrap(
+                                              technologies: detected,
+                                              density: TechnologyChipDensity
+                                                  .standard,
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
                               ),
                               const Divider(),
                               Text(
