@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/models/project.dart';
 import 'package:myportofolio_mobile/theme/app_tokens.dart';
 import 'package:myportofolio_mobile/utils/formatters.dart';
+import 'package:myportofolio_mobile/utils/technology_registry.dart';
 import 'package:myportofolio_mobile/widgets/glass_surface.dart';
+import 'package:myportofolio_mobile/widgets/technology_chip.dart';
 
 class ProjectDetailScreen extends StatelessWidget {
   const ProjectDetailScreen({required this.project, super.key});
@@ -32,7 +34,7 @@ class ProjectDetailScreen extends StatelessWidget {
         image.host.isNotEmpty &&
         (image.scheme == 'http' || image.scheme == 'https');
     final invalidImage = !safeImage && project.projectImageUrl.isNotEmpty;
-    final techTags = parseTechTags(project.techStack);
+    final technologies = resolveTechStack(project.techStack);
 
     return Scaffold(
       body: AtmosphericCanvas(
@@ -127,7 +129,7 @@ class ProjectDetailScreen extends StatelessWidget {
                                   height: 1.6,
                                 ),
                               ),
-                              if (techTags.isNotEmpty) ...[
+                              if (technologies.isNotEmpty) ...[
                                 const Padding(
                                   padding: EdgeInsets.symmetric(
                                     vertical: AppSpacing.xl,
@@ -141,46 +143,9 @@ class ProjectDetailScreen extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(height: AppSpacing.md),
-                                Wrap(
-                                  spacing: AppSpacing.sm,
-                                  runSpacing: AppSpacing.sm,
-                                  children: [
-                                    for (final tag in techTags)
-                                      DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          color: AppColors.surface,
-                                          borderRadius: BorderRadius.circular(
-                                            AppRadius.sm,
-                                          ),
-                                          border: Border.all(
-                                            color: AppColors.line,
-                                          ),
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: AppSpacing.md,
-                                            vertical: AppSpacing.sm,
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            spacing: 6,
-                                            children: [
-                                              const Icon(
-                                                AppIcons.code,
-                                                size: 14,
-                                                color: AppColors.accent,
-                                              ),
-                                              Flexible(
-                                                child: Text(
-                                                  tag,
-                                                  style: textTheme.labelMedium,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                  ],
+                                TechnologyChipWrap(
+                                  technologies: technologies,
+                                  density: TechnologyChipDensity.detail,
                                 ),
                               ],
                               if (project.projectUrl.isNotEmpty) ...[
@@ -357,6 +322,7 @@ class _EditorialProjectCover extends StatelessWidget {
               child: ExcludeSemantics(
                 child: Text(
                   monogram,
+                  textScaler: TextScaler.noScaling,
                   style: textTheme.displaySmall?.copyWith(
                     fontSize: 56,
                     letterSpacing: -2,

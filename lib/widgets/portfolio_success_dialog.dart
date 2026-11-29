@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/theme/app_tokens.dart';
+import 'package:myportofolio_mobile/utils/technology_registry.dart';
 import 'package:myportofolio_mobile/widgets/glass_surface.dart';
+import 'package:myportofolio_mobile/widgets/technology_chip.dart';
 
 class SuccessMetadataRow {
   const SuccessMetadataRow({
@@ -25,6 +27,7 @@ class PortfolioSuccessDialog extends StatefulWidget {
     this.itemSubtitle,
     this.accentItemSubtitle = false,
     this.tags = const [],
+    this.technologies = const [],
     this.metadata = const [],
     this.secondaryActionLabel = 'Close',
     super.key,
@@ -36,6 +39,7 @@ class PortfolioSuccessDialog extends StatefulWidget {
   final String? itemSubtitle;
   final bool accentItemSubtitle;
   final List<String> tags;
+  final List<ResolvedTechnology> technologies;
   final List<SuccessMetadataRow> metadata;
   final String primaryActionLabel;
   final String secondaryActionLabel;
@@ -192,7 +196,13 @@ class _PortfolioSuccessDialogState extends State<PortfolioSuccessDialog> {
                                             : textTheme.bodyMedium,
                                       ),
                                     ],
-                                    if (widget.tags.isNotEmpty) ...[
+                                    if (widget.technologies.isNotEmpty) ...[
+                                      const SizedBox(height: AppSpacing.md),
+                                      TechnologyChipWrap(
+                                        technologies: widget.technologies,
+                                        density: TechnologyChipDensity.standard,
+                                      ),
+                                    ] else if (widget.tags.isNotEmpty) ...[
                                       const SizedBox(height: AppSpacing.md),
                                       Wrap(
                                         spacing: AppSpacing.sm,
